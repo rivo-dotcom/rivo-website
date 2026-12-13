@@ -6,6 +6,7 @@ import {
   LifeBuoy,
   LogOut,
   Package,
+  ShieldCheck,
   ShoppingCart,
   Trash2,
   User as UserIcon,
@@ -36,6 +37,7 @@ interface CustomerAccountPageProps {
   profile: UserProfile | null;
   products: RivoProduct[];
   wishlistIds: string[];
+  isAdmin?: boolean;
   onToggleWishlist: (productId: string) => void;
   onQuickAddProduct: (product: RivoProduct) => void;
   onProfileSaved: (updated: UserProfile) => void;
@@ -49,6 +51,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   profile,
   products,
   wishlistIds,
+  isAdmin = false,
   onToggleWishlist,
   onQuickAddProduct,
   onProfileSaved,
@@ -138,8 +141,18 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
-      setAuthError(msg.replace('Firebase: ', ''));
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Domain "${window.location.hostname}" is not yet authorized in Firebase Console → Authentication → Settings → Authorized Domains. Copy the domain from the top banner.`
+        );
+      } else {
+        const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+        setAuthError(msg.replace('Firebase: ', ''));
+      }
     } finally {
       setAuthBusy(false);
     }
@@ -296,14 +309,26 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
           <p className="mt-1 text-xs text-slate-400">{user.email}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => signOutUser()}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0E172A] px-4 py-2 text-xs font-semibold text-slate-200 hover:border-rose-400 hover:text-rose-300"
-        >
-          <LogOut className="h-4 w-4" />
-          Sign Out
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => onNavigate('/admin')}
+              className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-sky-400"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Open Admin Panel →
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => signOutUser()}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0E172A] px-4 py-2 text-xs font-semibold text-slate-200 hover:border-rose-400 hover:text-rose-300"
+          >
+            <LogOut className="h-4 w-4" />
+            Sign Out
+          </button>
+        </div>
       </div>
 
       {/* Tabs */}

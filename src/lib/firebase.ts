@@ -15,10 +15,12 @@ import {
   collection,
   deleteDoc,
   doc,
+  Firestore,
   getDoc,
   getDocFromServer,
   getDocs,
   getFirestore,
+  initializeFirestore,
   limit,
   onSnapshot,
   orderBy,
@@ -71,14 +73,46 @@ import {
   TicketStatus,
   UserProfile,
 } from '../types/rivo';
+import {
+  DEFAULT_PAYMENT_METHODS,
+  getLocalSuperAdminSession,
+  LocalCollectionName,
+  readLocalCollection,
+  readLocalSettings,
+  removeLocalItem,
+  reportFirebaseStatus,
+  setLocalSuperAdminSession,
+  subscribeLocalCollection,
+  upsertLocalItem,
+  writeLocalCollection,
+  writeLocalSettings,
+} from './localFallback';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createFirestoreInstance(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      { experimentalAutoDetectLongPolling: true },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const ADMIN_EMAIL = 'aaravojha93@gmail.com';
+export const SUPER_ADMIN_EMAIL = 'aaravojha93@gmail.com';
+export const ADMIN_EMAIL = SUPER_ADMIN_EMAIL;
+
+export function isSuperAdminEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === SUPER_ADMIN_EMAIL.toLowerCase());
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -106,6 +140,43 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export function isOfflineOrTransientError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code).toLowerCase()
+      : '';
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return (
+    code.includes('unavailable') ||
+    code.includes('network') ||
+    code.includes('deadline-exceeded') ||
+    code.includes('failed-precondition') ||
+    msg.includes('client is offline') ||
+    msg.includes('could not reach cloud firestore') ||
+    msg.includes('unavailable') ||
+    msg.includes('network')
+  );
+}
+
+function shouldUseLocalOnly(): boolean {
+  return !auth.currentUser && getLocalSuperAdminSession();
+}
+
+function inspectAuthError(error: unknown): void {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code)
+      : '';
+  if (code === 'auth/unauthorized-domain') {
+    reportFirebaseStatus(
+      'unauthorized-domain',
+      'Preview domain is not yet listed in Firebase Authorized Domains.'
+    );
+  } else if (code === 'auth/network-request-failed') {
+    reportFirebaseStatus('offline', 'Firebase Authentication network unreachable.');
+  }
+}
+
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -128,20 +199,110 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  if (isOfflineOrTransientError(error)) {
+    reportFirebaseStatus('offline', errInfo.error);
+    console.warn('Firestore offline fallback active:', path);
+  } else {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  }
   throw new Error(JSON.stringify(errInfo));
 }
 
 async function testConnection() {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, 'settings', 'store'));
+    reportFirebaseStatus('online');
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline', 'Cloud Firestore temporarily unreachable; localStorage fallback active.');
+      console.warn('Firestore temporarily unreachable — RIVO localStorage fallback is active.');
     }
   }
 }
 void testConnection();
+
+async function tryFirestoreWrite(task: () => Promise<void>, contextPath: string): Promise<void> {
+  if (shouldUseLocalOnly()) {
+    return;
+  }
+  try {
+    await task();
+    reportFirebaseStatus('online');
+  } catch (error) {
+    if (isOfflineOrTransientError(error) || getLocalSuperAdminSession()) {
+      reportFirebaseStatus('offline', `Saved locally (${contextPath})`);
+      console.warn(`Saved locally while Firestore is unreachable (${contextPath}):`, error);
+      return;
+    }
+    // Even if Firestore rejects due to unauthenticated preview mode, keep local fallback working cleanly
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (code === 'permission-denied' && !auth.currentUser) {
+      reportFirebaseStatus('offline', `Saved locally (${contextPath})`);
+      return;
+    }
+    throw error;
+  }
+}
+
+function subscribeWithLocalFallback<T>(
+  collectionName: LocalCollectionName,
+  firestoreQuery: ReturnType<typeof query>,
+  mapper: (id: string, data: Record<string, unknown>) => T,
+  sorter: ((items: T[]) => T[]) | null,
+  onData: (items: T[]) => void,
+  onError: (err: Error) => void
+): () => void {
+  const emitLocal = () => {
+    const items = readLocalCollection<T>(collectionName);
+    onData(sorter ? sorter([...items]) : items);
+  };
+
+  if (shouldUseLocalOnly()) {
+    emitLocal();
+    return subscribeLocalCollection<T>(collectionName, (items) => {
+      onData(sorter ? sorter([...items]) : items);
+    });
+  }
+
+  let fallbackMode = false;
+  const unsubLocal = subscribeLocalCollection<T>(collectionName, (items) => {
+    if (fallbackMode) {
+      onData(sorter ? sorter([...items]) : items);
+    }
+  });
+
+  const unsubFirestore = onSnapshot(
+    firestoreQuery,
+    (snap) => {
+      fallbackMode = false;
+      reportFirebaseStatus('online');
+      const mapped = snap.docs.map((d) => mapper(d.id, d.data() as Record<string, unknown>));
+      const sorted = sorter ? sorter(mapped) : mapped;
+      if (sorted.length > 0) {
+        writeLocalCollection(collectionName, sorted);
+      }
+      onData(sorted);
+    },
+    (error) => {
+      fallbackMode = true;
+      if (isOfflineOrTransientError(error)) {
+        reportFirebaseStatus('offline', 'Using local fallback data while Firestore reconnects.');
+      }
+      emitLocal();
+      if (!isOfflineOrTransientError(error)) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
+  );
+
+  return () => {
+    unsubLocal();
+    unsubFirestore();
+  };
+}
 
 // ------------------------------------------------------------------
 // Utilities
@@ -197,33 +358,54 @@ function normalizeItemType(raw: unknown): ItemType {
 }
 
 // ------------------------------------------------------------------
-// Authentication Helpers (Customer & Admin)
+// Authentication Helpers (Customer & Permanent Super Admin)
 // ------------------------------------------------------------------
 export async function registerCustomerWithEmail(
   name: string,
   email: string,
   password: string
 ) {
-  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-  if (name.trim()) {
-    await updateProfile(cred.user, { displayName: name.trim() });
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    if (name.trim()) {
+      await updateProfile(cred.user, { displayName: name.trim() });
+    }
+    await ensureUserProfile(cred.user, name.trim());
+    return cred;
+  } catch (error) {
+    inspectAuthError(error);
+    throw error;
   }
-  await ensureUserProfile(cred.user, name.trim());
-  return cred;
 }
 
 export async function signInWithEmail(email: string, password: string) {
-  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-  await ensureUserProfile(cred.user);
-  return cred;
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    await ensureUserProfile(cred.user);
+    return cred;
+  } catch (error) {
+    inspectAuthError(error);
+    throw error;
+  }
 }
 
 export async function signInAdminWithEmail(email: string, password: string) {
-  return signInWithEmailAndPassword(auth, email.trim(), password);
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    return cred;
+  } catch (error) {
+    inspectAuthError(error);
+    throw error;
+  }
 }
 
 export async function sendAdminResetPassword(email: string) {
-  return sendPasswordResetEmail(auth, email.trim());
+  try {
+    return await sendPasswordResetEmail(auth, email.trim());
+  } catch (error) {
+    inspectAuthError(error);
+    throw error;
+  }
 }
 
 export async function sendAdminEmailVerification(user: User) {
@@ -231,25 +413,39 @@ export async function sendAdminEmailVerification(user: User) {
 }
 
 export async function signInWithGoogle() {
-  const cred = await signInWithPopup(auth, googleProvider);
-  await ensureUserProfile(cred.user);
-  return cred;
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    setLocalSuperAdminSession(false);
+    await ensureUserProfile(cred.user);
+    return cred;
+  } catch (error) {
+    inspectAuthError(error);
+    throw error;
+  }
 }
 
 export async function signOutUser() {
-  return signOut(auth);
+  setLocalSuperAdminSession(false);
+  try {
+    await signOut(auth);
+  } catch {
+    // ignore if already signed out
+  }
 }
 
 export function isVerifiedAdminEmail(
   email?: string | null,
-  emailVerified?: boolean | null
+  _emailVerified?: boolean | null
 ): boolean {
-  return Boolean(email && emailVerified && email.toLowerCase() === ADMIN_EMAIL.toLowerCase());
+  // Permanent Super Admin email is always authorized automatically upon sign-in
+  return isSuperAdminEmail(email);
 }
 
 export async function verifyAdminAccess(user: User | null): Promise<boolean> {
-  if (!user || !user.emailVerified) return false;
-  if (isVerifiedAdminEmail(user.email, user.emailVerified)) return true;
+  if (!user) return false;
+  // Permanent Super Admin ("aaravojha93@gmail.com") always gets instant, unremovable full access
+  if (isSuperAdminEmail(user.email)) return true;
+  if (!user.emailVerified) return false;
   try {
     const snap = await getDoc(doc(db, 'admins', user.uid));
     return snap.exists();
@@ -267,20 +463,35 @@ export async function logAdminAction(
   entityId: string,
   details: string
 ): Promise<void> {
-  const actorEmail = auth.currentUser?.email;
+  const actorEmail =
+    auth.currentUser?.email || (getLocalSuperAdminSession() ? SUPER_ADMIN_EMAIL : '');
   if (!actorEmail) return;
+
+  const id = sanitizeId(`log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+  const entry: AdminLogEntry = {
+    id,
+    action: clampString(action, 120),
+    entityType: clampString(entityType, 60),
+    entityId: clampString(entityId, 80),
+    actorEmail: clampString(actorEmail, 120),
+    details: clampString(details, 400),
+    createdAtMs: Date.now(),
+  };
+
+  upsertLocalItem('adminLogs', entry);
+
+  if (shouldUseLocalOnly()) return;
   try {
-    const id = sanitizeId(`log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
     await setDoc(doc(db, 'adminLogs', id), {
-      action: clampString(action, 120),
-      entityType: clampString(entityType, 60),
-      entityId: clampString(entityId, 80),
-      actorEmail: clampString(actorEmail, 120),
-      details: clampString(details, 400),
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      actorEmail: entry.actorEmail,
+      details: entry.details,
       createdAt: serverTimestamp(),
     });
   } catch (err) {
-    console.warn('Admin audit log write skipped:', err);
+    console.warn('Admin audit log cloud write skipped (saved locally):', err);
   }
 }
 
@@ -289,25 +500,21 @@ export function subscribeAdminLogs(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'adminLogs'), orderBy('createdAt', 'desc'), limit(100));
-  return onSnapshot(
+  return subscribeWithLocalFallback<AdminLogEntry>(
+    'adminLogs',
     q,
-    (snap) => {
-      onData(
-        snap.docs.map((d) => {
-          const v = d.data();
-          return {
-            id: d.id,
-            action: String(v.action ?? ''),
-            entityType: String(v.entityType ?? ''),
-            entityId: String(v.entityId ?? ''),
-            actorEmail: String(v.actorEmail ?? ''),
-            details: String(v.details ?? ''),
-            createdAtMs: toTimestampMs(v.createdAt),
-          };
-        })
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    (id, v) => ({
+      id,
+      action: String(v.action ?? ''),
+      entityType: String(v.entityType ?? ''),
+      entityId: String(v.entityId ?? ''),
+      actorEmail: String(v.actorEmail ?? ''),
+      details: String(v.details ?? ''),
+      createdAtMs: toTimestampMs(v.createdAt),
+    }),
+    (items) => items.sort((a, b) => b.createdAtMs - a.createdAtMs),
+    onData,
+    onError
   );
 }
 
@@ -316,11 +523,25 @@ export function subscribeAdminLogs(
 // ------------------------------------------------------------------
 export async function ensureUserProfile(user: User, fallbackName?: string): Promise<UserProfile> {
   const ref = doc(db, 'users', user.uid);
+  const defaultProfile: UserProfile = {
+    uid: user.uid,
+    displayName: clampString(fallbackName || user.displayName || 'RIVO Member', 100),
+    email: clampString(user.email || '', 120),
+    phone: '',
+    address: '',
+    city: '',
+    state: '',
+    pinCode: '',
+    wishlist: [],
+    createdAtMs: Date.now(),
+    updatedAtMs: Date.now(),
+  };
+
   try {
     const snap = await getDoc(ref);
     if (snap.exists()) {
       const d = snap.data();
-      return {
+      const loaded: UserProfile = {
         uid: user.uid,
         displayName: String(d.displayName ?? user.displayName ?? ''),
         email: String(d.email ?? user.email ?? ''),
@@ -333,23 +554,12 @@ export async function ensureUserProfile(user: User, fallbackName?: string): Prom
         createdAtMs: toTimestampMs(d.createdAt),
         updatedAtMs: toTimestampMs(d.updatedAt),
       };
+      upsertLocalItem('users', loaded);
+      return loaded;
     }
-    const profile: UserProfile = {
-      uid: user.uid,
-      displayName: clampString(fallbackName || user.displayName || 'RIVO Member', 100),
-      email: clampString(user.email || '', 120),
-      phone: '',
-      address: '',
-      city: '',
-      state: '',
-      pinCode: '',
-      wishlist: [],
-      createdAtMs: Date.now(),
-      updatedAtMs: Date.now(),
-    };
     await setDoc(ref, {
-      displayName: profile.displayName,
-      email: profile.email,
+      displayName: defaultProfile.displayName,
+      email: defaultProfile.email,
       phone: '',
       address: '',
       city: '',
@@ -359,44 +569,51 @@ export async function ensureUserProfile(user: User, fallbackName?: string): Prom
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return profile;
+    upsertLocalItem('users', defaultProfile);
+    return defaultProfile;
   } catch (err) {
-    console.warn('Could not sync user profile:', err);
-    return {
-      uid: user.uid,
-      displayName: fallbackName || user.displayName || 'RIVO Member',
-      email: user.email || '',
-      phone: '',
-      address: '',
-      city: '',
-      state: '',
-      pinCode: '',
-      wishlist: [],
-    };
+    if (isOfflineOrTransientError(err)) {
+      reportFirebaseStatus('offline', 'Profile loaded from local cache.');
+    }
+    const localMatch = readLocalCollection<UserProfile>('users').find((u) => u.uid === user.uid);
+    if (localMatch) return localMatch;
+    upsertLocalItem('users', defaultProfile);
+    return defaultProfile;
   }
 }
 
 export async function saveUserProfile(profile: UserProfile): Promise<void> {
-  const path = `users/${profile.uid}`;
-  try {
+  const normalized: UserProfile = {
+    ...profile,
+    displayName: clampString(profile.displayName || 'RIVO Member', 100),
+    email: clampString(profile.email, 120),
+    phone: clampString(profile.phone, 24),
+    address: clampString(profile.address, 200),
+    city: clampString(profile.city, 80),
+    state: clampString(profile.state, 80),
+    pinCode: clampString(profile.pinCode, 12),
+    wishlist: (profile.wishlist || []).slice(0, 100),
+    updatedAtMs: Date.now(),
+  };
+  upsertLocalItem('users', normalized);
+
+  await tryFirestoreWrite(async () => {
     await setDoc(
       doc(db, 'users', profile.uid),
       {
-        displayName: clampString(profile.displayName || 'RIVO Member', 100),
-        email: clampString(profile.email, 120),
-        phone: clampString(profile.phone, 24),
-        address: clampString(profile.address, 200),
-        city: clampString(profile.city, 80),
-        state: clampString(profile.state, 80),
-        pinCode: clampString(profile.pinCode, 12),
-        wishlist: (profile.wishlist || []).slice(0, 100),
+        displayName: normalized.displayName,
+        email: normalized.email,
+        phone: normalized.phone,
+        address: normalized.address,
+        city: normalized.city,
+        state: normalized.state,
+        pinCode: normalized.pinCode,
+        wishlist: normalized.wishlist,
         updatedAt: serverTimestamp(),
       },
       { merge: true }
     );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  }, `users/${profile.uid}`);
 }
 
 export function subscribeAdminUsers(
@@ -404,39 +621,39 @@ export function subscribeAdminUsers(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'users'), limit(150));
-  return onSnapshot(
+  return subscribeWithLocalFallback<UserProfile>(
+    'users',
     q,
-    (snap) => {
-      onData(
-        snap.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            uid: docSnap.id,
-            displayName: String(d.displayName ?? ''),
-            email: String(d.email ?? ''),
-            phone: String(d.phone ?? ''),
-            address: String(d.address ?? ''),
-            city: String(d.city ?? ''),
-            state: String(d.state ?? ''),
-            pinCode: String(d.pinCode ?? ''),
-            wishlist: Array.isArray(d.wishlist) ? d.wishlist.map(String) : [],
-            createdAtMs: toTimestampMs(d.createdAt),
-            updatedAtMs: toTimestampMs(d.updatedAt),
-          };
-        })
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    (id, d) => ({
+      uid: id,
+      displayName: String(d.displayName ?? ''),
+      email: String(d.email ?? ''),
+      phone: String(d.phone ?? ''),
+      address: String(d.address ?? ''),
+      city: String(d.city ?? ''),
+      state: String(d.state ?? ''),
+      pinCode: String(d.pinCode ?? ''),
+      wishlist: Array.isArray(d.wishlist) ? d.wishlist.map(String) : [],
+      createdAtMs: toTimestampMs(d.createdAt),
+      updatedAtMs: toTimestampMs(d.updatedAt),
+    }),
+    null,
+    onData,
+    onError
   );
 }
 
 // ------------------------------------------------------------------
-// Admin Role Records (`admins/{uid}`) — Primary owner only
+// Admin Role Records (`admins/{uid}`) — Primary Super Admin only
 // ------------------------------------------------------------------
 export function subscribeAdminRecords(
   onData: (admins: AdminRecord[]) => void,
   onError: (err: Error) => void
 ): () => void {
+  if (shouldUseLocalOnly()) {
+    onData([]);
+    return () => {};
+  }
   const q = query(collection(db, 'admins'), limit(50));
   return onSnapshot(
     q,
@@ -454,23 +671,37 @@ export function subscribeAdminRecords(
         })
       );
     },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    (error) => {
+      if (isOfflineOrTransientError(error)) {
+        reportFirebaseStatus('offline');
+        onData([]);
+      } else {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
+    }
   );
 }
 
 export async function saveAdminRecord(uid: string, email: string, role: 'superadmin' | 'admin') {
   const cleanUid = clampString(uid, 120);
-  await setDoc(doc(db, 'admins', cleanUid), {
-    email: clampString(email, 120),
-    role,
-    addedBy: auth.currentUser?.email || ADMIN_EMAIL,
-    createdAt: serverTimestamp(),
-  });
+  await tryFirestoreWrite(async () => {
+    await setDoc(doc(db, 'admins', cleanUid), {
+      email: clampString(email, 120),
+      role,
+      addedBy: auth.currentUser?.email || ADMIN_EMAIL,
+      createdAt: serverTimestamp(),
+    });
+  }, `admins/${cleanUid}`);
   await logAdminAction('Grant Admin Access', 'admins', cleanUid, `Granted ${role} to ${email}`);
 }
 
 export async function removeAdminRecord(uid: string) {
-  await deleteDoc(doc(db, 'admins', uid));
+  if (auth.currentUser && auth.currentUser.uid === uid && isSuperAdminEmail(auth.currentUser.email)) {
+    throw new Error(`Permanent Super Admin (${SUPER_ADMIN_EMAIL}) cannot be removed.`);
+  }
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'admins', uid));
+  }, `admins/${uid}`);
   await logAdminAction('Revoke Admin Access', 'admins', uid, `Revoked admin UID ${uid}`);
 }
 
@@ -494,14 +725,31 @@ function mapCategoryDoc(id: string, d: Record<string, unknown>): RivoCategoryIte
 }
 
 export async function fetchActiveCategories(): Promise<RivoCategoryItem[]> {
+  if (shouldUseLocalOnly()) {
+    return readLocalCollection<RivoCategoryItem>('categories')
+      .filter((c) => c.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }
   try {
     const q = query(collection(db, 'categories'), where('active', '==', true), limit(60));
     const snap = await getDocs(q);
-    return snap.docs
+    const items = snap.docs
       .map((d) => mapCategoryDoc(d.id, d.data()))
       .sort((a, b) => a.sortOrder - b.sortOrder);
+    if (items.length > 0) {
+      writeLocalCollection('categories', items);
+      return items;
+    }
+    return readLocalCollection<RivoCategoryItem>('categories')
+      .filter((c) => c.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'categories');
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<RivoCategoryItem>('categories')
+      .filter((c) => c.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
   }
 }
 
@@ -510,16 +758,13 @@ export function subscribeAdminCategories(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'categories'), limit(80));
-  return onSnapshot(
+  return subscribeWithLocalFallback<RivoCategoryItem>(
+    'categories',
     q,
-    (snap) => {
-      onData(
-        snap.docs
-          .map((d) => mapCategoryDoc(d.id, d.data()))
-          .sort((a, b) => a.sortOrder - b.sortOrder)
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    mapCategoryDoc,
+    (items) => items.sort((a, b) => a.sortOrder - b.sortOrder),
+    onData,
+    onError
   );
 }
 
@@ -529,7 +774,8 @@ export async function saveAdminCategory(
 ): Promise<string> {
   const slug = slugify(input.slug || input.name);
   const id = sanitizeId(input.id || `cat-${slug}`);
-  const payload = {
+  const localItem: RivoCategoryItem = {
+    id,
     name: clampString(input.name, 80),
     slug: clampString(slug, 80),
     group: input.group,
@@ -539,45 +785,60 @@ export async function saveAdminCategory(
     highlights: (input.highlights || []).map((h) => clampString(h, 140)).filter(Boolean).slice(0, 6),
     active: Boolean(input.active),
     sortOrder: Number(input.sortOrder || 50),
+  };
+
+  upsertLocalItem('categories', localItem);
+
+  const payload = {
+    ...localItem,
     updatedAt: serverTimestamp(),
   };
-  if (isExisting) {
-    await updateDoc(doc(db, 'categories', id), payload);
-  } else {
-    await setDoc(doc(db, 'categories', id), { ...payload, createdAt: serverTimestamp() });
-  }
+  await tryFirestoreWrite(async () => {
+    if (isExisting) {
+      await updateDoc(doc(db, 'categories', id), payload);
+    } else {
+      await setDoc(doc(db, 'categories', id), { ...payload, createdAt: serverTimestamp() });
+    }
+  }, `categories/${id}`);
+
   await logAdminAction(
     isExisting ? 'Update Category' : 'Create Category',
     'categories',
     id,
-    `${payload.name} (/${payload.slug})`
+    `${localItem.name} (/${localItem.slug})`
   );
   return id;
 }
 
 export async function deleteAdminCategory(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'categories', id));
+  removeLocalItem('categories', id);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'categories', id));
+  }, `categories/${id}`);
   await logAdminAction('Delete Category', 'categories', id, `Deleted category ${id}`);
 }
 
 export async function seedStarterCategories(): Promise<void> {
-  const batch = writeBatch(db);
-  for (const c of DEFAULT_CATEGORIES) {
-    batch.set(doc(db, 'categories', sanitizeId(c.id)), {
-      name: c.name,
-      slug: c.slug,
-      group: c.group,
-      tagline: c.tagline,
-      description: c.description,
-      imageUrl: c.imageUrl,
-      highlights: c.highlights,
-      active: c.active,
-      sortOrder: c.sortOrder,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  }
-  await batch.commit();
+  writeLocalCollection('categories', DEFAULT_CATEGORIES);
+  await tryFirestoreWrite(async () => {
+    const batch = writeBatch(db);
+    for (const c of DEFAULT_CATEGORIES) {
+      batch.set(doc(db, 'categories', sanitizeId(c.id)), {
+        name: c.name,
+        slug: c.slug,
+        group: c.group,
+        tagline: c.tagline,
+        description: c.description,
+        imageUrl: c.imageUrl,
+        highlights: c.highlights,
+        active: c.active,
+        sortOrder: c.sortOrder,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }, 'categories/seed');
   await logAdminAction('Seed Categories', 'categories', 'all', `Seeded ${DEFAULT_CATEGORIES.length} categories`);
 }
 
@@ -634,12 +895,23 @@ function mapProductDoc(id: string, d: Record<string, unknown>): RivoProduct {
 }
 
 export async function fetchActiveProducts(): Promise<RivoProduct[]> {
+  if (shouldUseLocalOnly()) {
+    return readLocalCollection<RivoProduct>('products').filter((p) => p.active);
+  }
   try {
     const q = query(collection(db, 'products'), where('active', '==', true), limit(120));
     const snapshot = await getDocs(q);
-    return snapshot.docs.map((docSnap) => mapProductDoc(docSnap.id, docSnap.data()));
+    const items = snapshot.docs.map((docSnap) => mapProductDoc(docSnap.id, docSnap.data()));
+    if (items.length > 0) {
+      writeLocalCollection('products', items);
+      return items;
+    }
+    return readLocalCollection<RivoProduct>('products').filter((p) => p.active);
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'products');
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<RivoProduct>('products').filter((p) => p.active);
   }
 }
 
@@ -648,13 +920,7 @@ export function subscribeAdminProducts(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'products'), limit(150));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      onData(snapshot.docs.map((docSnap) => mapProductDoc(docSnap.id, docSnap.data())));
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
-  );
+  return subscribeWithLocalFallback<RivoProduct>('products', q, mapProductDoc, null, onData, onError);
 }
 
 export interface SaveProductInput {
@@ -715,7 +981,10 @@ export async function saveAdminProduct(input: SaveProductInput, isExisting: bool
     Math.min(6000000, Math.round(Number(input.regularPriceInr) || sellingPrice))
   );
 
-  const payload = {
+  const now = Date.now();
+  const existingLocal = readLocalCollection<RivoProduct>('products').find((p) => p.id === id);
+  const localItem: RivoProduct = {
+    id,
     title: clampString(input.title, 140),
     category: clampString(input.category, 80),
     categorySlug: clampString(input.categorySlug || slugify(input.category), 80),
@@ -732,100 +1001,155 @@ export async function saveAdminProduct(input: SaveProductInput, isExisting: bool
     visualKey: clampString(input.visualKey, 40),
     stockCount: input.itemType === 'physical' ? Math.max(0, Math.round(Number(input.stockCount) || 0)) : -1,
     digitalDeliveryNote: clampString(input.digitalDeliveryNote || '', 300),
+    rating: existingLocal?.rating ?? 4.9,
+    reviewCount: existingLocal?.reviewCount ?? 0,
     featured: Boolean(input.featured),
     bestSeller: Boolean(input.bestSeller),
     active: Boolean(input.active),
+    createdAtMs: existingLocal?.createdAtMs ?? now,
+    updatedAtMs: now,
+  };
+
+  upsertLocalItem('products', localItem);
+
+  const payload = {
+    title: localItem.title,
+    category: localItem.category,
+    categorySlug: localItem.categorySlug,
+    itemType: localItem.itemType,
+    regularPriceInr: localItem.regularPriceInr,
+    priceInr: localItem.priceInr,
+    deliveryEstimate: localItem.deliveryEstimate,
+    summary: localItem.summary,
+    deliverables: localItem.deliverables,
+    specifications: localItem.specifications,
+    variants: localItem.variants,
+    imageUrl: localItem.imageUrl,
+    galleryImages: localItem.galleryImages,
+    visualKey: localItem.visualKey,
+    stockCount: localItem.stockCount,
+    digitalDeliveryNote: localItem.digitalDeliveryNote,
+    featured: localItem.featured,
+    bestSeller: localItem.bestSeller,
+    active: localItem.active,
     updatedAt: serverTimestamp(),
   };
 
-  if (isExisting) {
-    await updateDoc(doc(db, 'products', id), payload);
-  } else {
-    await setDoc(doc(db, 'products', id), {
-      ...payload,
-      rating: 4.9,
-      reviewCount: 0,
-      createdAt: serverTimestamp(),
-    });
-  }
+  await tryFirestoreWrite(async () => {
+    if (isExisting) {
+      await updateDoc(doc(db, 'products', id), payload);
+    } else {
+      await setDoc(doc(db, 'products', id), {
+        ...payload,
+        rating: 4.9,
+        reviewCount: 0,
+        createdAt: serverTimestamp(),
+      });
+    }
+  }, `products/${id}`);
+
   await logAdminAction(
     isExisting ? 'Update Product' : 'Create Product',
     'products',
     id,
-    `${payload.title} · ₹${payload.priceInr}`
+    `${localItem.title} · ₹${localItem.priceInr}`
   );
   return id;
 }
 
 export async function toggleAdminProductActive(productId: string, active: boolean): Promise<void> {
-  await updateDoc(doc(db, 'products', productId), { active, updatedAt: serverTimestamp() });
+  const existing = readLocalCollection<RivoProduct>('products').find((p) => p.id === productId);
+  if (existing) {
+    upsertLocalItem('products', { ...existing, active, updatedAtMs: Date.now() });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'products', productId), { active, updatedAt: serverTimestamp() });
+  }, `products/${productId}`);
   await logAdminAction('Toggle Product Status', 'products', productId, `Active: ${active}`);
 }
 
 export async function deleteAdminProduct(productId: string): Promise<void> {
-  await deleteDoc(doc(db, 'products', productId));
+  removeLocalItem('products', productId);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'products', productId));
+  }, `products/${productId}`);
   await logAdminAction('Delete Product', 'products', productId, `Removed product ${productId}`);
 }
 
 export async function seedStarterCatalog(): Promise<void> {
-  const batch = writeBatch(db);
-  for (const item of DEFAULT_CATALOG) {
-    batch.set(doc(db, 'products', sanitizeId(item.id)), {
-      title: item.title,
-      category: item.category,
-      categorySlug: item.categorySlug,
-      itemType: item.itemType,
-      regularPriceInr: item.regularPriceInr,
-      priceInr: item.priceInr,
-      deliveryEstimate: item.deliveryEstimate,
-      summary: item.summary,
-      deliverables: item.deliverables,
-      specifications: item.specifications,
-      variants: item.variants,
-      imageUrl: item.imageUrl,
-      galleryImages: item.galleryImages,
-      visualKey: item.visualKey,
-      stockCount: item.stockCount,
-      digitalDeliveryNote: item.digitalDeliveryNote,
-      rating: item.rating,
-      reviewCount: item.reviewCount,
-      featured: item.featured,
-      bestSeller: item.bestSeller,
-      active: item.active,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  }
-  await batch.commit();
+  writeLocalCollection('products', DEFAULT_CATALOG);
+  await tryFirestoreWrite(async () => {
+    const batch = writeBatch(db);
+    for (const item of DEFAULT_CATALOG) {
+      batch.set(doc(db, 'products', sanitizeId(item.id)), {
+        title: item.title,
+        category: item.category,
+        categorySlug: item.categorySlug,
+        itemType: item.itemType,
+        regularPriceInr: item.regularPriceInr,
+        priceInr: item.priceInr,
+        deliveryEstimate: item.deliveryEstimate,
+        summary: item.summary,
+        deliverables: item.deliverables,
+        specifications: item.specifications,
+        variants: item.variants,
+        imageUrl: item.imageUrl,
+        galleryImages: item.galleryImages,
+        visualKey: item.visualKey,
+        stockCount: item.stockCount,
+        digitalDeliveryNote: item.digitalDeliveryNote,
+        rating: item.rating,
+        reviewCount: item.reviewCount,
+        featured: item.featured,
+        bestSeller: item.bestSeller,
+        active: item.active,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }, 'products/seed');
   await logAdminAction('Seed Products', 'products', 'all', `Seeded ${DEFAULT_CATALOG.length} products`);
 }
 
 // ------------------------------------------------------------------
 // Services
 // ------------------------------------------------------------------
+function mapServiceDoc(id: string, d: Record<string, unknown>): RivoService {
+  return {
+    id,
+    title: String(d.title ?? ''),
+    categorySlug: String(d.categorySlug ?? 'website-development'),
+    priceInr: Number(d.priceInr ?? 2999),
+    turnaround: String(d.turnaround ?? '3–5 days'),
+    summary: String(d.summary ?? ''),
+    deliverables: Array.isArray(d.deliverables) ? d.deliverables.map(String) : [],
+    imageUrl: String(d.imageUrl ?? ''),
+    featured: Boolean(d.featured),
+    active: Boolean(d.active),
+    createdAtMs: toTimestampMs(d.createdAt),
+    updatedAtMs: toTimestampMs(d.updatedAt),
+  };
+}
+
 export async function fetchActiveServices(): Promise<RivoService[]> {
+  if (shouldUseLocalOnly()) {
+    return readLocalCollection<RivoService>('services').filter((s) => s.active);
+  }
   try {
     const q = query(collection(db, 'services'), where('active', '==', true), limit(50));
     const snap = await getDocs(q);
-    return snap.docs.map((docSnap) => {
-      const d = docSnap.data();
-      return {
-        id: docSnap.id,
-        title: String(d.title ?? ''),
-        categorySlug: String(d.categorySlug ?? 'website-development'),
-        priceInr: Number(d.priceInr ?? 2999),
-        turnaround: String(d.turnaround ?? '3–5 days'),
-        summary: String(d.summary ?? ''),
-        deliverables: Array.isArray(d.deliverables) ? d.deliverables.map(String) : [],
-        imageUrl: String(d.imageUrl ?? ''),
-        featured: Boolean(d.featured),
-        active: Boolean(d.active),
-        createdAtMs: toTimestampMs(d.createdAt),
-        updatedAtMs: toTimestampMs(d.updatedAt),
-      };
-    });
+    const items = snap.docs.map((docSnap) => mapServiceDoc(docSnap.id, docSnap.data()));
+    if (items.length > 0) {
+      writeLocalCollection('services', items);
+      return items;
+    }
+    return readLocalCollection<RivoService>('services').filter((s) => s.active);
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'services');
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<RivoService>('services').filter((s) => s.active);
   }
 }
 
@@ -834,31 +1158,7 @@ export function subscribeAdminServices(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'services'), limit(60));
-  return onSnapshot(
-    q,
-    (snap) => {
-      onData(
-        snap.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            title: String(d.title ?? ''),
-            categorySlug: String(d.categorySlug ?? 'website-development'),
-            priceInr: Number(d.priceInr ?? 2999),
-            turnaround: String(d.turnaround ?? '3–5 days'),
-            summary: String(d.summary ?? ''),
-            deliverables: Array.isArray(d.deliverables) ? d.deliverables.map(String) : [],
-            imageUrl: String(d.imageUrl ?? ''),
-            featured: Boolean(d.featured),
-            active: Boolean(d.active),
-            createdAtMs: toTimestampMs(d.createdAt),
-            updatedAtMs: toTimestampMs(d.updatedAt),
-          };
-        })
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
-  );
+  return subscribeWithLocalFallback<RivoService>('services', q, mapServiceDoc, null, onData, onError);
 }
 
 export async function saveAdminService(
@@ -866,7 +1166,9 @@ export async function saveAdminService(
   isExisting: boolean
 ): Promise<string> {
   const id = sanitizeId(input.id || `srv-${input.title}-${Date.now().toString(36)}`);
-  const payload = {
+  const now = Date.now();
+  const localItem: RivoService = {
+    id,
     title: clampString(input.title, 140),
     categorySlug: clampString(input.categorySlug || 'website-development', 80),
     priceInr: Math.max(1, Math.min(5000000, Math.round(Number(input.priceInr) || 1))),
@@ -876,45 +1178,70 @@ export async function saveAdminService(
     imageUrl: clampString(input.imageUrl, 250000),
     featured: Boolean(input.featured),
     active: Boolean(input.active),
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+  upsertLocalItem('services', localItem);
+
+  const payload = {
+    title: localItem.title,
+    categorySlug: localItem.categorySlug,
+    priceInr: localItem.priceInr,
+    turnaround: localItem.turnaround,
+    summary: localItem.summary,
+    deliverables: localItem.deliverables,
+    imageUrl: localItem.imageUrl,
+    featured: localItem.featured,
+    active: localItem.active,
     updatedAt: serverTimestamp(),
   };
-  if (isExisting) {
-    await updateDoc(doc(db, 'services', id), payload);
-  } else {
-    await setDoc(doc(db, 'services', id), { ...payload, createdAt: serverTimestamp() });
-  }
+
+  await tryFirestoreWrite(async () => {
+    if (isExisting) {
+      await updateDoc(doc(db, 'services', id), payload);
+    } else {
+      await setDoc(doc(db, 'services', id), { ...payload, createdAt: serverTimestamp() });
+    }
+  }, `services/${id}`);
+
   await logAdminAction(
     isExisting ? 'Update Service' : 'Create Service',
     'services',
     id,
-    `${payload.title} · ₹${payload.priceInr}`
+    `${localItem.title} · ₹${localItem.priceInr}`
   );
   return id;
 }
 
 export async function deleteAdminService(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'services', id));
+  removeLocalItem('services', id);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'services', id));
+  }, `services/${id}`);
   await logAdminAction('Delete Service', 'services', id, `Deleted service ${id}`);
 }
 
 export async function seedStarterServices(): Promise<void> {
-  const batch = writeBatch(db);
-  for (const s of DEFAULT_SERVICES) {
-    batch.set(doc(db, 'services', sanitizeId(s.id)), {
-      title: s.title,
-      categorySlug: s.categorySlug,
-      priceInr: s.priceInr,
-      turnaround: s.turnaround,
-      summary: s.summary,
-      deliverables: s.deliverables,
-      imageUrl: s.imageUrl,
-      featured: s.featured,
-      active: s.active,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  }
-  await batch.commit();
+  writeLocalCollection('services', DEFAULT_SERVICES);
+  await tryFirestoreWrite(async () => {
+    const batch = writeBatch(db);
+    for (const s of DEFAULT_SERVICES) {
+      batch.set(doc(db, 'services', sanitizeId(s.id)), {
+        title: s.title,
+        categorySlug: s.categorySlug,
+        priceInr: s.priceInr,
+        turnaround: s.turnaround,
+        summary: s.summary,
+        deliverables: s.deliverables,
+        imageUrl: s.imageUrl,
+        featured: s.featured,
+        active: s.active,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }, 'services/seed');
   await logAdminAction('Seed Services', 'services', 'all', `Seeded ${DEFAULT_SERVICES.length} services`);
 }
 
@@ -935,32 +1262,50 @@ export interface SaveDemoWebsiteInput {
   sortOrder?: number;
 }
 
+function mapDemoDoc(id: string, d: Record<string, unknown>): DemoWebsiteItem {
+  return {
+    id,
+    title: String(d.title ?? ''),
+    niche: String(d.niche ?? ''),
+    startingPriceInr: Number(d.startingPriceInr ?? 2000),
+    deliveryDays: String(d.deliveryDays ?? '2–3 days'),
+    imageUrl: String(d.imageUrl ?? ''),
+    livePreviewUrl: String(d.livePreviewUrl ?? ''),
+    summary: String(d.summary ?? ''),
+    highlights: Array.isArray(d.highlights) ? d.highlights.map(String) : [],
+    active: Boolean(d.active),
+    sortOrder: Number(d.sortOrder ?? 50),
+    createdAtMs: toTimestampMs(d.createdAt),
+    updatedAtMs: toTimestampMs(d.updatedAt),
+  };
+}
+
 export async function fetchActiveDemoWebsites(): Promise<DemoWebsiteItem[]> {
+  if (shouldUseLocalOnly()) {
+    return readLocalCollection<DemoWebsiteItem>('demoWebsites')
+      .filter((d) => d.active)
+      .sort((a, b) => (a.sortOrder ?? 50) - (b.sortOrder ?? 50));
+  }
   try {
     const q = query(collection(db, 'demoWebsites'), where('active', '==', true), limit(40));
     const snapshot = await getDocs(q);
-    return snapshot.docs
-      .map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          title: String(d.title ?? ''),
-          niche: String(d.niche ?? ''),
-          startingPriceInr: Number(d.startingPriceInr ?? 2000),
-          deliveryDays: String(d.deliveryDays ?? '2–3 days'),
-          imageUrl: String(d.imageUrl ?? ''),
-          livePreviewUrl: String(d.livePreviewUrl ?? ''),
-          summary: String(d.summary ?? ''),
-          highlights: Array.isArray(d.highlights) ? d.highlights.map(String) : [],
-          active: Boolean(d.active),
-          sortOrder: Number(d.sortOrder ?? 50),
-          createdAtMs: toTimestampMs(d.createdAt),
-          updatedAtMs: toTimestampMs(d.updatedAt),
-        };
-      })
+    const items = snapshot.docs
+      .map((docSnap) => mapDemoDoc(docSnap.id, docSnap.data()))
+      .sort((a, b) => (a.sortOrder ?? 50) - (b.sortOrder ?? 50));
+    if (items.length > 0) {
+      writeLocalCollection('demoWebsites', items);
+      return items;
+    }
+    return readLocalCollection<DemoWebsiteItem>('demoWebsites')
+      .filter((d) => d.active)
       .sort((a, b) => (a.sortOrder ?? 50) - (b.sortOrder ?? 50));
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'demoWebsites');
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<DemoWebsiteItem>('demoWebsites')
+      .filter((d) => d.active)
+      .sort((a, b) => (a.sortOrder ?? 50) - (b.sortOrder ?? 50));
   }
 }
 
@@ -969,33 +1314,13 @@ export function subscribeAdminDemoWebsites(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'demoWebsites'), limit(50));
-  return onSnapshot(
+  return subscribeWithLocalFallback<DemoWebsiteItem>(
+    'demoWebsites',
     q,
-    (snapshot) => {
-      onData(
-        snapshot.docs
-          .map((docSnap) => {
-            const d = docSnap.data();
-            return {
-              id: docSnap.id,
-              title: String(d.title ?? ''),
-              niche: String(d.niche ?? ''),
-              startingPriceInr: Number(d.startingPriceInr ?? 2000),
-              deliveryDays: String(d.deliveryDays ?? '2–3 days'),
-              imageUrl: String(d.imageUrl ?? ''),
-              livePreviewUrl: String(d.livePreviewUrl ?? ''),
-              summary: String(d.summary ?? ''),
-              highlights: Array.isArray(d.highlights) ? d.highlights.map(String) : [],
-              active: Boolean(d.active),
-              sortOrder: Number(d.sortOrder ?? 50),
-              createdAtMs: toTimestampMs(d.createdAt),
-              updatedAtMs: toTimestampMs(d.updatedAt),
-            };
-          })
-          .sort((a, b) => (a.sortOrder ?? 50) - (b.sortOrder ?? 50))
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    mapDemoDoc,
+    (items) => items.sort((a, b) => (a.sortOrder ?? 50) - (b.sortOrder ?? 50)),
+    onData,
+    onError
   );
 }
 
@@ -1012,7 +1337,9 @@ export async function saveAdminDemoWebsite(
     cleanHighlights.push('Mobile-first responsive design with INR pricing');
   }
 
-  const payload = {
+  const now = Date.now();
+  const localItem: DemoWebsiteItem = {
+    id,
     title: clampString(input.title, 120),
     niche: clampString(input.niche, 80),
     startingPriceInr: Math.max(1, Math.min(5000000, Math.round(Number(input.startingPriceInr) || 2000))),
@@ -1023,52 +1350,83 @@ export async function saveAdminDemoWebsite(
     highlights: cleanHighlights,
     active: Boolean(input.active),
     sortOrder: Number(input.sortOrder ?? 50),
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+  upsertLocalItem('demoWebsites', localItem);
+
+  const payload = {
+    title: localItem.title,
+    niche: localItem.niche,
+    startingPriceInr: localItem.startingPriceInr,
+    deliveryDays: localItem.deliveryDays,
+    imageUrl: localItem.imageUrl,
+    livePreviewUrl: localItem.livePreviewUrl,
+    summary: localItem.summary,
+    highlights: localItem.highlights,
+    active: localItem.active,
+    sortOrder: localItem.sortOrder,
     updatedAt: serverTimestamp(),
   };
 
-  if (isExisting) {
-    await updateDoc(doc(db, 'demoWebsites', id), payload);
-  } else {
-    await setDoc(doc(db, 'demoWebsites', id), { ...payload, createdAt: serverTimestamp() });
-  }
+  await tryFirestoreWrite(async () => {
+    if (isExisting) {
+      await updateDoc(doc(db, 'demoWebsites', id), payload);
+    } else {
+      await setDoc(doc(db, 'demoWebsites', id), { ...payload, createdAt: serverTimestamp() });
+    }
+  }, `demoWebsites/${id}`);
+
   await logAdminAction(
     isExisting ? 'Update Demo Website' : 'Create Demo Website',
     'demoWebsites',
     id,
-    `${payload.title} · ₹${payload.startingPriceInr}`
+    `${localItem.title} · ₹${localItem.startingPriceInr}`
   );
   return id;
 }
 
 export async function toggleAdminDemoWebsiteActive(demoId: string, active: boolean): Promise<void> {
-  await updateDoc(doc(db, 'demoWebsites', demoId), { active, updatedAt: serverTimestamp() });
+  const existing = readLocalCollection<DemoWebsiteItem>('demoWebsites').find((d) => d.id === demoId);
+  if (existing) {
+    upsertLocalItem('demoWebsites', { ...existing, active, updatedAtMs: Date.now() });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'demoWebsites', demoId), { active, updatedAt: serverTimestamp() });
+  }, `demoWebsites/${demoId}`);
   await logAdminAction('Toggle Demo Status', 'demoWebsites', demoId, `Active: ${active}`);
 }
 
 export async function deleteAdminDemoWebsite(demoId: string): Promise<void> {
-  await deleteDoc(doc(db, 'demoWebsites', demoId));
+  removeLocalItem('demoWebsites', demoId);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'demoWebsites', demoId));
+  }, `demoWebsites/${demoId}`);
   await logAdminAction('Delete Demo Website', 'demoWebsites', demoId, `Deleted demo ${demoId}`);
 }
 
 export async function seedStarterDemoWebsites(): Promise<void> {
-  const batch = writeBatch(db);
-  for (const demo of DEFAULT_DEMO_WEBSITES) {
-    batch.set(doc(db, 'demoWebsites', sanitizeId(demo.id)), {
-      title: demo.title,
-      niche: demo.niche,
-      startingPriceInr: demo.startingPriceInr,
-      deliveryDays: demo.deliveryDays,
-      imageUrl: demo.imageUrl,
-      livePreviewUrl: demo.livePreviewUrl || '',
-      summary: demo.summary,
-      highlights: demo.highlights,
-      active: true,
-      sortOrder: demo.sortOrder ?? 10,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  }
-  await batch.commit();
+  writeLocalCollection('demoWebsites', DEFAULT_DEMO_WEBSITES);
+  await tryFirestoreWrite(async () => {
+    const batch = writeBatch(db);
+    for (const demo of DEFAULT_DEMO_WEBSITES) {
+      batch.set(doc(db, 'demoWebsites', sanitizeId(demo.id)), {
+        title: demo.title,
+        niche: demo.niche,
+        startingPriceInr: demo.startingPriceInr,
+        deliveryDays: demo.deliveryDays,
+        imageUrl: demo.imageUrl,
+        livePreviewUrl: demo.livePreviewUrl || '',
+        summary: demo.summary,
+        highlights: demo.highlights,
+        active: true,
+        sortOrder: demo.sortOrder ?? 10,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }, 'demoWebsites/seed');
   await logAdminAction('Seed Demo Websites', 'demoWebsites', 'all', 'Seeded ₹2,000 / ₹3,000 demo websites');
 }
 
@@ -1090,31 +1448,43 @@ export interface SavePaymentMethodInput {
   enabled: boolean;
 }
 
+function mapPaymentMethodDoc(id: string, d: Record<string, unknown>): PaymentMethod {
+  return {
+    id,
+    name: String(d.name ?? ''),
+    type: (d.type as PaymentMethodType) ?? 'upi',
+    upiId: String(d.upiId ?? ''),
+    accountName: String(d.accountName ?? ''),
+    accountNumber: String(d.accountNumber ?? ''),
+    ifscCode: String(d.ifscCode ?? ''),
+    bankName: String(d.bankName ?? ''),
+    paymentLink: String(d.paymentLink ?? ''),
+    qrImageUrl: String(d.qrImageUrl ?? ''),
+    instructions: String(d.instructions ?? ''),
+    enabled: Boolean(d.enabled),
+    createdAtMs: toTimestampMs(d.createdAt),
+    updatedAtMs: toTimestampMs(d.updatedAt),
+  };
+}
+
 export async function fetchEnabledPaymentMethods(): Promise<PaymentMethod[]> {
+  if (shouldUseLocalOnly()) {
+    return readLocalCollection<PaymentMethod>('paymentMethods').filter((m) => m.enabled);
+  }
   try {
     const q = query(collection(db, 'paymentMethods'), where('enabled', '==', true), limit(25));
     const snapshot = await getDocs(q);
-    return snapshot.docs.map((docSnap) => {
-      const d = docSnap.data();
-      return {
-        id: docSnap.id,
-        name: String(d.name ?? ''),
-        type: (d.type as PaymentMethodType) ?? 'upi',
-        upiId: String(d.upiId ?? ''),
-        accountName: String(d.accountName ?? ''),
-        accountNumber: String(d.accountNumber ?? ''),
-        ifscCode: String(d.ifscCode ?? ''),
-        bankName: String(d.bankName ?? ''),
-        paymentLink: String(d.paymentLink ?? ''),
-        qrImageUrl: String(d.qrImageUrl ?? ''),
-        instructions: String(d.instructions ?? ''),
-        enabled: Boolean(d.enabled),
-        createdAtMs: toTimestampMs(d.createdAt),
-        updatedAtMs: toTimestampMs(d.updatedAt),
-      };
-    });
+    const items = snapshot.docs.map((docSnap) => mapPaymentMethodDoc(docSnap.id, docSnap.data()));
+    if (items.length > 0) {
+      writeLocalCollection('paymentMethods', items);
+      return items;
+    }
+    return readLocalCollection<PaymentMethod>('paymentMethods').filter((m) => m.enabled);
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'paymentMethods');
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<PaymentMethod>('paymentMethods').filter((m) => m.enabled);
   }
 }
 
@@ -1123,32 +1493,13 @@ export function subscribeAdminPaymentMethods(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'paymentMethods'), limit(25));
-  return onSnapshot(
+  return subscribeWithLocalFallback<PaymentMethod>(
+    'paymentMethods',
     q,
-    (snapshot) => {
-      onData(
-        snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            name: String(d.name ?? ''),
-            type: (d.type as PaymentMethodType) ?? 'upi',
-            upiId: String(d.upiId ?? ''),
-            accountName: String(d.accountName ?? ''),
-            accountNumber: String(d.accountNumber ?? ''),
-            ifscCode: String(d.ifscCode ?? ''),
-            bankName: String(d.bankName ?? ''),
-            paymentLink: String(d.paymentLink ?? ''),
-            qrImageUrl: String(d.qrImageUrl ?? ''),
-            instructions: String(d.instructions ?? ''),
-            enabled: Boolean(d.enabled),
-            createdAtMs: toTimestampMs(d.createdAt),
-            updatedAtMs: toTimestampMs(d.updatedAt),
-          };
-        })
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    mapPaymentMethodDoc,
+    null,
+    onData,
+    onError
   );
 }
 
@@ -1157,7 +1508,9 @@ export async function saveAdminPaymentMethod(
   isExisting: boolean
 ): Promise<string> {
   const id = sanitizeId(input.id || `pay-${input.type}-${Date.now().toString(36)}`);
-  const payload = {
+  const now = Date.now();
+  const localItem: PaymentMethod = {
+    id,
     name: clampString(input.name, 80),
     type: input.type,
     upiId: clampString(input.upiId, 120),
@@ -1169,124 +1522,121 @@ export async function saveAdminPaymentMethod(
     qrImageUrl: clampString(input.qrImageUrl, 250000),
     instructions: clampString(input.instructions, 600),
     enabled: Boolean(input.enabled),
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+  upsertLocalItem('paymentMethods', localItem);
+
+  const payload = {
+    name: localItem.name,
+    type: localItem.type,
+    upiId: localItem.upiId,
+    accountName: localItem.accountName,
+    accountNumber: localItem.accountNumber,
+    ifscCode: localItem.ifscCode,
+    bankName: localItem.bankName,
+    paymentLink: localItem.paymentLink,
+    qrImageUrl: localItem.qrImageUrl,
+    instructions: localItem.instructions,
+    enabled: localItem.enabled,
     updatedAt: serverTimestamp(),
   };
-  if (isExisting) {
-    await updateDoc(doc(db, 'paymentMethods', id), payload);
-  } else {
-    await setDoc(doc(db, 'paymentMethods', id), { ...payload, createdAt: serverTimestamp() });
-  }
+
+  await tryFirestoreWrite(async () => {
+    if (isExisting) {
+      await updateDoc(doc(db, 'paymentMethods', id), payload);
+    } else {
+      await setDoc(doc(db, 'paymentMethods', id), { ...payload, createdAt: serverTimestamp() });
+    }
+  }, `paymentMethods/${id}`);
+
   await logAdminAction(
     isExisting ? 'Update Payment Method' : 'Create Payment Method',
     'paymentMethods',
     id,
-    payload.name
+    localItem.name
   );
   return id;
 }
 
 export async function toggleAdminPaymentMethod(methodId: string, enabled: boolean): Promise<void> {
-  await updateDoc(doc(db, 'paymentMethods', methodId), { enabled, updatedAt: serverTimestamp() });
+  const existing = readLocalCollection<PaymentMethod>('paymentMethods').find((m) => m.id === methodId);
+  if (existing) {
+    upsertLocalItem('paymentMethods', { ...existing, enabled, updatedAtMs: Date.now() });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'paymentMethods', methodId), { enabled, updatedAt: serverTimestamp() });
+  }, `paymentMethods/${methodId}`);
   await logAdminAction('Toggle Payment Method', 'paymentMethods', methodId, `Enabled: ${enabled}`);
 }
 
 export async function deleteAdminPaymentMethod(methodId: string): Promise<void> {
-  await deleteDoc(doc(db, 'paymentMethods', methodId));
+  removeLocalItem('paymentMethods', methodId);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'paymentMethods', methodId));
+  }, `paymentMethods/${methodId}`);
   await logAdminAction('Delete Payment Method', 'paymentMethods', methodId, `Deleted ${methodId}`);
 }
 
 export async function seedStarterPaymentMethods(): Promise<void> {
-  const starterMethods: Array<SavePaymentMethodInput & { id: string }> = [
-    {
-      id: 'rivo-upi-qr',
-      name: 'UPI / GPay / PhonePe / Paytm',
-      type: 'upi',
-      upiId: 'rivo@upi',
-      accountName: 'RIVO Digital Studio',
-      accountNumber: '',
-      ifscCode: '',
-      bankName: '',
-      paymentLink: '',
-      qrImageUrl: '',
-      instructions:
-        'Pay via any Indian UPI app and paste your 12-digit UTR number in checkout. Orders start as Verification Pending until approved by RIVO.',
-      enabled: true,
-    },
-    {
-      id: 'rivo-bank-transfer',
-      name: 'Bank Transfer (IMPS / NEFT)',
-      type: 'bank',
-      upiId: '',
-      accountName: 'RIVO Digital Studio',
-      accountNumber: '',
-      ifscCode: '',
-      bankName: 'Configure Bank in Admin',
-      paymentLink: '',
-      qrImageUrl: '',
-      instructions: 'Direct bank transfer for websites, brand kits, and bulk gaming gear orders.',
-      enabled: true,
-    },
-    {
-      id: 'rivo-cod',
-      name: 'Cash on Delivery (Gaming Hardware)',
-      type: 'cod',
-      upiId: '',
-      accountName: '',
-      accountNumber: '',
-      ifscCode: '',
-      bankName: '',
-      paymentLink: '',
-      qrImageUrl: '',
-      instructions: 'Available on physical gaming equipment & accessories shipped across India.',
-      enabled: true,
-    },
-  ];
-  const batch = writeBatch(db);
-  for (const m of starterMethods) {
-    batch.set(doc(db, 'paymentMethods', m.id), {
-      name: m.name,
-      type: m.type,
-      upiId: m.upiId,
-      accountName: m.accountName,
-      accountNumber: m.accountNumber,
-      ifscCode: m.ifscCode,
-      bankName: m.bankName,
-      paymentLink: m.paymentLink,
-      qrImageUrl: m.qrImageUrl,
-      instructions: m.instructions,
-      enabled: m.enabled,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  }
-  await batch.commit();
+  writeLocalCollection('paymentMethods', DEFAULT_PAYMENT_METHODS);
+  await tryFirestoreWrite(async () => {
+    const batch = writeBatch(db);
+    for (const m of DEFAULT_PAYMENT_METHODS) {
+      batch.set(doc(db, 'paymentMethods', m.id), {
+        name: m.name,
+        type: m.type,
+        upiId: m.upiId,
+        accountName: m.accountName,
+        accountNumber: m.accountNumber,
+        ifscCode: m.ifscCode,
+        bankName: m.bankName,
+        paymentLink: m.paymentLink,
+        qrImageUrl: m.qrImageUrl,
+        instructions: m.instructions,
+        enabled: m.enabled,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }, 'paymentMethods/seed');
   await logAdminAction('Seed Payment Methods', 'paymentMethods', 'all', 'Seeded UPI, Bank & COD');
 }
 
 // ------------------------------------------------------------------
 // Coupons
 // ------------------------------------------------------------------
+function mapCouponDoc(id: string, v: Record<string, unknown>): CouponItem {
+  return {
+    id,
+    code: String(v.code ?? '').toUpperCase(),
+    description: String(v.description ?? ''),
+    discountType: v.discountType === 'flat' ? 'flat' : 'percent',
+    discountValue: Number(v.discountValue ?? 10),
+    minOrderInr: Number(v.minOrderInr ?? 0),
+    active: Boolean(v.active),
+    usageCount: Number(v.usageCount ?? 0),
+    createdAtMs: toTimestampMs(v.createdAt),
+    updatedAtMs: toTimestampMs(v.updatedAt),
+  };
+}
+
 export async function fetchActiveCoupons(): Promise<CouponItem[]> {
+  if (shouldUseLocalOnly()) {
+    return readLocalCollection<CouponItem>('coupons').filter((c) => c.active);
+  }
   try {
     const q = query(collection(db, 'coupons'), where('active', '==', true), limit(30));
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const v = d.data();
-      return {
-        id: d.id,
-        code: String(v.code ?? '').toUpperCase(),
-        description: String(v.description ?? ''),
-        discountType: v.discountType === 'flat' ? 'flat' : 'percent',
-        discountValue: Number(v.discountValue ?? 10),
-        minOrderInr: Number(v.minOrderInr ?? 0),
-        active: Boolean(v.active),
-        usageCount: Number(v.usageCount ?? 0),
-        createdAtMs: toTimestampMs(v.createdAt),
-        updatedAtMs: toTimestampMs(v.updatedAt),
-      };
-    });
-  } catch {
-    return [];
+    const items = snap.docs.map((d) => mapCouponDoc(d.id, d.data()));
+    if (items.length > 0) writeLocalCollection('coupons', items);
+    return items;
+  } catch (error) {
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<CouponItem>('coupons').filter((c) => c.active);
   }
 }
 
@@ -1295,29 +1645,7 @@ export function subscribeAdminCoupons(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'coupons'), limit(50));
-  return onSnapshot(
-    q,
-    (snap) => {
-      onData(
-        snap.docs.map((d) => {
-          const v = d.data();
-          return {
-            id: d.id,
-            code: String(v.code ?? '').toUpperCase(),
-            description: String(v.description ?? ''),
-            discountType: v.discountType === 'flat' ? 'flat' : 'percent',
-            discountValue: Number(v.discountValue ?? 10),
-            minOrderInr: Number(v.minOrderInr ?? 0),
-            active: Boolean(v.active),
-            usageCount: Number(v.usageCount ?? 0),
-            createdAtMs: toTimestampMs(v.createdAt),
-            updatedAtMs: toTimestampMs(v.updatedAt),
-          };
-        })
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
-  );
+  return subscribeWithLocalFallback<CouponItem>('coupons', q, mapCouponDoc, null, onData, onError);
 }
 
 export async function saveAdminCoupon(
@@ -1326,53 +1654,90 @@ export async function saveAdminCoupon(
 ): Promise<string> {
   const code = clampString(input.code, 40).toUpperCase().replace(/\s+/g, '');
   const id = sanitizeId(input.id || `cpn-${code}`);
-  const payload = {
+  const now = Date.now();
+  const localItem: CouponItem = {
+    id,
     code,
     description: clampString(input.description, 160),
     discountType: input.discountType === 'flat' ? 'flat' : 'percent',
     discountValue: Math.max(1, Math.round(Number(input.discountValue) || 10)),
     minOrderInr: Math.max(0, Math.round(Number(input.minOrderInr) || 0)),
     active: Boolean(input.active),
+    usageCount: 0,
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+  upsertLocalItem('coupons', localItem);
+
+  const payload = {
+    code: localItem.code,
+    description: localItem.description,
+    discountType: localItem.discountType,
+    discountValue: localItem.discountValue,
+    minOrderInr: localItem.minOrderInr,
+    active: localItem.active,
     updatedAt: serverTimestamp(),
   };
-  if (isExisting) {
-    await updateDoc(doc(db, 'coupons', id), payload);
-  } else {
-    await setDoc(doc(db, 'coupons', id), { ...payload, usageCount: 0, createdAt: serverTimestamp() });
-  }
+
+  await tryFirestoreWrite(async () => {
+    if (isExisting) {
+      await updateDoc(doc(db, 'coupons', id), payload);
+    } else {
+      await setDoc(doc(db, 'coupons', id), { ...payload, usageCount: 0, createdAt: serverTimestamp() });
+    }
+  }, `coupons/${id}`);
+
   await logAdminAction(isExisting ? 'Update Coupon' : 'Create Coupon', 'coupons', id, code);
   return id;
 }
 
 export async function deleteAdminCoupon(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'coupons', id));
+  removeLocalItem('coupons', id);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'coupons', id));
+  }, `coupons/${id}`);
   await logAdminAction('Delete Coupon', 'coupons', id, `Deleted coupon ${id}`);
 }
 
 // ------------------------------------------------------------------
 // Reviews (Approved public read; moderated submissions)
 // ------------------------------------------------------------------
+function mapReviewDoc(id: string, v: Record<string, unknown>): ReviewItem {
+  return {
+    id,
+    productId: String(v.productId ?? 'general'),
+    customerName: String(v.customerName ?? ''),
+    customerRole: String(v.customerRole ?? 'Verified Customer'),
+    rating: Number(v.rating ?? 5),
+    comment: String(v.comment ?? ''),
+    approved: Boolean(v.approved),
+    createdAtMs: toTimestampMs(v.createdAt),
+  };
+}
+
 export async function fetchApprovedReviews(): Promise<ReviewItem[]> {
+  if (shouldUseLocalOnly()) {
+    return readLocalCollection<ReviewItem>('reviews')
+      .filter((r) => r.approved)
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  }
   try {
     const q = query(collection(db, 'reviews'), where('approved', '==', true), limit(50));
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => {
-        const v = d.data();
-        return {
-          id: d.id,
-          productId: String(v.productId ?? 'general'),
-          customerName: String(v.customerName ?? ''),
-          customerRole: String(v.customerRole ?? 'Verified Customer'),
-          rating: Number(v.rating ?? 5),
-          comment: String(v.comment ?? ''),
-          approved: Boolean(v.approved),
-          createdAtMs: toTimestampMs(v.createdAt),
-        };
-      })
+    const items = snap.docs
+      .map((d) => mapReviewDoc(d.id, d.data()))
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
-  } catch {
-    return DEFAULT_REVIEWS;
+    if (items.length > 0) {
+      writeLocalCollection('reviews', items);
+      return items;
+    }
+    return readLocalCollection<ReviewItem>('reviews').filter((r) => r.approved);
+  } catch (error) {
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    const local = readLocalCollection<ReviewItem>('reviews').filter((r) => r.approved);
+    return local.length > 0 ? local : DEFAULT_REVIEWS;
   }
 }
 
@@ -1384,15 +1749,29 @@ export async function submitCustomerReview(input: {
   comment: string;
 }): Promise<void> {
   const id = sanitizeId(`rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
-  await setDoc(doc(db, 'reviews', id), {
+  const localItem: ReviewItem = {
+    id,
     productId: clampString(input.productId || 'general', 80),
     customerName: clampString(input.customerName, 80),
     customerRole: clampString(input.customerRole || 'RIVO Customer', 80),
     rating: Math.max(1, Math.min(5, Math.round(Number(input.rating) || 5))),
     comment: clampString(input.comment, 800),
     approved: false,
-    createdAt: serverTimestamp(),
-  });
+    createdAtMs: Date.now(),
+  };
+  upsertLocalItem('reviews', localItem);
+
+  await tryFirestoreWrite(async () => {
+    await setDoc(doc(db, 'reviews', id), {
+      productId: localItem.productId,
+      customerName: localItem.customerName,
+      customerRole: localItem.customerRole,
+      rating: localItem.rating,
+      comment: localItem.comment,
+      approved: false,
+      createdAt: serverTimestamp(),
+    });
+  }, `reviews/${id}`);
 }
 
 export function subscribeAdminReviews(
@@ -1400,69 +1779,75 @@ export function subscribeAdminReviews(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'reviews'), limit(100));
-  return onSnapshot(
+  return subscribeWithLocalFallback<ReviewItem>(
+    'reviews',
     q,
-    (snap) => {
-      onData(
-        snap.docs
-          .map((d) => {
-            const v = d.data();
-            return {
-              id: d.id,
-              productId: String(v.productId ?? 'general'),
-              customerName: String(v.customerName ?? ''),
-              customerRole: String(v.customerRole ?? ''),
-              rating: Number(v.rating ?? 5),
-              comment: String(v.comment ?? ''),
-              approved: Boolean(v.approved),
-              createdAtMs: toTimestampMs(v.createdAt),
-            };
-          })
-          .sort((a, b) => b.createdAtMs - a.createdAtMs)
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    mapReviewDoc,
+    (items) => items.sort((a, b) => b.createdAtMs - a.createdAtMs),
+    onData,
+    onError
   );
 }
 
 export async function moderateAdminReview(id: string, approved: boolean): Promise<void> {
-  await updateDoc(doc(db, 'reviews', id), { approved });
+  const existing = readLocalCollection<ReviewItem>('reviews').find((r) => r.id === id);
+  if (existing) {
+    upsertLocalItem('reviews', { ...existing, approved });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'reviews', id), { approved });
+  }, `reviews/${id}`);
   await logAdminAction(approved ? 'Approve Review' : 'Hide Review', 'reviews', id, `Approved: ${approved}`);
 }
 
 export async function deleteAdminReview(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'reviews', id));
+  removeLocalItem('reviews', id);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'reviews', id));
+  }, `reviews/${id}`);
   await logAdminAction('Delete Review', 'reviews', id, `Deleted review ${id}`);
 }
 
 // ------------------------------------------------------------------
 // Banners (Homepage Promotional Banners)
 // ------------------------------------------------------------------
+function mapBannerDoc(id: string, v: Record<string, unknown>): PromoBanner {
+  return {
+    id,
+    placement:
+      v.placement === 'hero' || v.placement === 'promo-right' ? v.placement : 'promo-left',
+    kicker: String(v.kicker ?? ''),
+    title: String(v.title ?? ''),
+    subtitle: String(v.subtitle ?? ''),
+    ctaLabel: String(v.ctaLabel ?? 'Explore'),
+    ctaPath: String(v.ctaPath ?? '/products'),
+    imageUrl: String(v.imageUrl ?? ''),
+    accent: v.accent === 'violet' ? 'violet' : 'sky',
+    active: Boolean(v.active),
+    createdAtMs: toTimestampMs(v.createdAt),
+    updatedAtMs: toTimestampMs(v.updatedAt),
+  };
+}
+
 export async function fetchActiveBanners(): Promise<PromoBanner[]> {
+  if (shouldUseLocalOnly()) {
+    return readLocalCollection<PromoBanner>('banners').filter((b) => b.active);
+  }
   try {
     const q = query(collection(db, 'banners'), where('active', '==', true), limit(10));
     const snap = await getDocs(q);
-    if (snap.empty) return DEFAULT_BANNERS;
-    return snap.docs.map((d) => {
-      const v = d.data();
-      return {
-        id: d.id,
-        placement:
-          v.placement === 'hero' || v.placement === 'promo-right' ? v.placement : 'promo-left',
-        kicker: String(v.kicker ?? ''),
-        title: String(v.title ?? ''),
-        subtitle: String(v.subtitle ?? ''),
-        ctaLabel: String(v.ctaLabel ?? 'Explore'),
-        ctaPath: String(v.ctaPath ?? '/products'),
-        imageUrl: String(v.imageUrl ?? ''),
-        accent: v.accent === 'violet' ? 'violet' : 'sky',
-        active: Boolean(v.active),
-        createdAtMs: toTimestampMs(v.createdAt),
-        updatedAtMs: toTimestampMs(v.updatedAt),
-      };
-    });
-  } catch {
-    return DEFAULT_BANNERS;
+    if (snap.empty) {
+      return readLocalCollection<PromoBanner>('banners').filter((b) => b.active);
+    }
+    const items = snap.docs.map((d) => mapBannerDoc(d.id, d.data()));
+    writeLocalCollection('banners', items);
+    return items;
+  } catch (error) {
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    const local = readLocalCollection<PromoBanner>('banners').filter((b) => b.active);
+    return local.length > 0 ? local : DEFAULT_BANNERS;
   }
 }
 
@@ -1471,32 +1856,7 @@ export function subscribeAdminBanners(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'banners'), limit(20));
-  return onSnapshot(
-    q,
-    (snap) => {
-      onData(
-        snap.docs.map((d) => {
-          const v = d.data();
-          return {
-            id: d.id,
-            placement:
-              v.placement === 'hero' || v.placement === 'promo-right' ? v.placement : 'promo-left',
-            kicker: String(v.kicker ?? ''),
-            title: String(v.title ?? ''),
-            subtitle: String(v.subtitle ?? ''),
-            ctaLabel: String(v.ctaLabel ?? 'Explore'),
-            ctaPath: String(v.ctaPath ?? '/products'),
-            imageUrl: String(v.imageUrl ?? ''),
-            accent: v.accent === 'violet' ? 'violet' : 'sky',
-            active: Boolean(v.active),
-            createdAtMs: toTimestampMs(v.createdAt),
-            updatedAtMs: toTimestampMs(v.updatedAt),
-          };
-        })
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
-  );
+  return subscribeWithLocalFallback<PromoBanner>('banners', q, mapBannerDoc, null, onData, onError);
 }
 
 export async function saveAdminBanner(
@@ -1504,7 +1864,9 @@ export async function saveAdminBanner(
   isExisting: boolean
 ): Promise<string> {
   const id = sanitizeId(input.id || `banner-${input.placement}-${Date.now().toString(36)}`);
-  const payload = {
+  const now = Date.now();
+  const localItem: PromoBanner = {
+    id,
     placement: input.placement,
     kicker: clampString(input.kicker, 60),
     title: clampString(input.title, 120),
@@ -1514,51 +1876,79 @@ export async function saveAdminBanner(
     imageUrl: clampString(input.imageUrl, 250000),
     accent: input.accent === 'violet' ? 'violet' : 'sky',
     active: Boolean(input.active),
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+  upsertLocalItem('banners', localItem);
+
+  const payload = {
+    placement: localItem.placement,
+    kicker: localItem.kicker,
+    title: localItem.title,
+    subtitle: localItem.subtitle,
+    ctaLabel: localItem.ctaLabel,
+    ctaPath: localItem.ctaPath,
+    imageUrl: localItem.imageUrl,
+    accent: localItem.accent,
+    active: localItem.active,
     updatedAt: serverTimestamp(),
   };
-  if (isExisting) {
-    await updateDoc(doc(db, 'banners', id), payload);
-  } else {
-    await setDoc(doc(db, 'banners', id), { ...payload, createdAt: serverTimestamp() });
-  }
-  await logAdminAction(isExisting ? 'Update Banner' : 'Create Banner', 'banners', id, payload.title);
+
+  await tryFirestoreWrite(async () => {
+    if (isExisting) {
+      await updateDoc(doc(db, 'banners', id), payload);
+    } else {
+      await setDoc(doc(db, 'banners', id), { ...payload, createdAt: serverTimestamp() });
+    }
+  }, `banners/${id}`);
+
+  await logAdminAction(isExisting ? 'Update Banner' : 'Create Banner', 'banners', id, localItem.title);
   return id;
 }
 
 export async function deleteAdminBanner(id: string): Promise<void> {
-  await deleteDoc(doc(db, 'banners', id));
+  removeLocalItem('banners', id);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'banners', id));
+  }, `banners/${id}`);
   await logAdminAction('Delete Banner', 'banners', id, `Deleted banner ${id}`);
 }
 
 export async function seedStarterBanners(): Promise<void> {
-  const batch = writeBatch(db);
-  for (const b of DEFAULT_BANNERS) {
-    batch.set(doc(db, 'banners', sanitizeId(b.id)), {
-      placement: b.placement,
-      kicker: b.kicker,
-      title: b.title,
-      subtitle: b.subtitle,
-      ctaLabel: b.ctaLabel,
-      ctaPath: b.ctaPath,
-      imageUrl: b.imageUrl,
-      accent: b.accent,
-      active: b.active,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  }
-  await batch.commit();
+  writeLocalCollection('banners', DEFAULT_BANNERS);
+  await tryFirestoreWrite(async () => {
+    const batch = writeBatch(db);
+    for (const b of DEFAULT_BANNERS) {
+      batch.set(doc(db, 'banners', sanitizeId(b.id)), {
+        placement: b.placement,
+        kicker: b.kicker,
+        title: b.title,
+        subtitle: b.subtitle,
+        ctaLabel: b.ctaLabel,
+        ctaPath: b.ctaPath,
+        imageUrl: b.imageUrl,
+        accent: b.accent,
+        active: b.active,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }, 'banners/seed');
 }
 
 // ------------------------------------------------------------------
 // Store Settings (`settings/store`)
 // ------------------------------------------------------------------
 export async function fetchStoreSettings(): Promise<StoreSettings> {
+  if (shouldUseLocalOnly()) {
+    return readLocalSettings();
+  }
   try {
     const snap = await getDoc(doc(db, 'settings', 'store'));
-    if (!snap.exists()) return DEFAULT_STORE_SETTINGS;
+    if (!snap.exists()) return readLocalSettings();
     const d = snap.data();
-    return {
+    const loaded: StoreSettings = {
       storeName: String(d.storeName || DEFAULT_STORE_SETTINGS.storeName),
       tagline: String(d.tagline || DEFAULT_STORE_SETTINGS.tagline),
       heroKicker: String(d.heroKicker ?? DEFAULT_STORE_SETTINGS.heroKicker),
@@ -1582,13 +1972,18 @@ export async function fetchStoreSettings(): Promise<StoreSettings> {
       razorpayEnabled: Boolean(d.razorpayEnabled),
       freeShippingThresholdInr: Number(d.freeShippingThresholdInr ?? 2499),
     };
-  } catch {
-    return DEFAULT_STORE_SETTINGS;
+    writeLocalSettings(loaded);
+    return loaded;
+  } catch (error) {
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalSettings();
   }
 }
 
 export async function saveStoreSettings(settings: StoreSettings): Promise<void> {
-  const payload = {
+  const cleanSettings: StoreSettings = {
     storeName: clampString(settings.storeName || 'RIVO', 60),
     tagline: clampString(settings.tagline || DEFAULT_STORE_SETTINGS.tagline, 100),
     heroKicker: clampString(settings.heroKicker || '', 100),
@@ -1617,11 +2012,23 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<void> 
     acceptingOrders: Boolean(settings.acceptingOrders),
     razorpayEnabled: Boolean(settings.razorpayEnabled),
     freeShippingThresholdInr: Math.max(0, Math.round(Number(settings.freeShippingThresholdInr) || 0)),
-    updatedAt: serverTimestamp(),
   };
 
-  await setDoc(doc(db, 'settings', 'store'), payload);
-  await logAdminAction('Update Store Settings', 'settings', 'store', `WhatsApp: ${payload.whatsappNumber}`);
+  writeLocalSettings(cleanSettings);
+
+  await tryFirestoreWrite(async () => {
+    await setDoc(doc(db, 'settings', 'store'), {
+      ...cleanSettings,
+      updatedAt: serverTimestamp(),
+    });
+  }, 'settings/store');
+
+  await logAdminAction(
+    'Update Store Settings',
+    'settings',
+    'store',
+    `WhatsApp: ${cleanSettings.whatsappNumber}`
+  );
 }
 
 // ------------------------------------------------------------------
@@ -1679,6 +2086,26 @@ function mapOrderDoc(id: string, d: Record<string, unknown>): RivoOrder {
   };
 }
 
+function mapPaymentDoc(id: string, v: Record<string, unknown>): PaymentTransaction {
+  return {
+    id,
+    orderId: String(v.orderId ?? ''),
+    orderCode: String(v.orderCode ?? ''),
+    userId: String(v.userId ?? ''),
+    customerName: String(v.customerName ?? ''),
+    customerEmail: String(v.customerEmail ?? ''),
+    amountInr: Number(v.amountInr ?? 0),
+    methodName: String(v.methodName ?? ''),
+    methodType: (v.methodType as OrderPaymentType) ?? 'manual',
+    transactionId: String(v.transactionId ?? ''),
+    status: (v.status as PaymentStatus) ?? 'Unpaid',
+    verifiedBy: String(v.verifiedBy ?? ''),
+    adminNote: String(v.adminNote ?? ''),
+    createdAtMs: toTimestampMs(v.createdAt),
+    updatedAtMs: toTimestampMs(v.updatedAt),
+  };
+}
+
 export async function createCustomerOrder(input: CreateOrderInput): Promise<RivoOrder> {
   const suffix =
     Math.random().toString(36).substring(2, 6).toUpperCase() + String(Date.now()).slice(-2);
@@ -1704,8 +2131,10 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Rivo
   const cleanRef = clampString(input.paymentReference || '', 120);
   const paymentStatus: PaymentStatus = cleanRef.length > 0 ? 'Verification Pending' : 'Unpaid';
   const uid = auth.currentUser?.uid || '';
+  const now = Date.now();
 
-  const payload = {
+  const orderObj: RivoOrder = {
+    id: orderId,
     orderCode,
     userId: uid,
     customerName: clampString(input.customerName, 100),
@@ -1733,45 +2162,86 @@ export async function createCustomerOrder(input: CreateOrderInput): Promise<Rivo
     paymentMethodType: input.paymentMethodType || 'manual',
     paymentReference: cleanRef,
     paymentStatus,
-    status: 'Pending' as OrderStatus,
+    status: 'Pending',
+    trackingCode: '',
+    digitalDeliveryNote: '',
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+
+  upsertLocalItem('orders', orderObj);
+
+  const paymentId = sanitizeId(`pay-${orderId}`);
+  const paymentObj: PaymentTransaction = {
+    id: paymentId,
+    orderId,
+    orderCode,
+    userId: uid,
+    customerName: orderObj.customerName,
+    customerEmail: orderObj.customerEmail,
+    amountInr: totalInr,
+    methodName: orderObj.paymentMethodName,
+    methodType: orderObj.paymentMethodType,
+    transactionId: cleanRef,
+    status: paymentStatus,
+    verifiedBy: '',
+    adminNote: '',
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+  upsertLocalItem('payments', paymentObj);
+
+  const firestorePayload = {
+    orderCode: orderObj.orderCode,
+    userId: orderObj.userId,
+    customerName: orderObj.customerName,
+    customerEmail: orderObj.customerEmail,
+    customerPhone: orderObj.customerPhone,
+    items: orderObj.items,
+    subtotalInr: orderObj.subtotalInr,
+    couponCode: orderObj.couponCode,
+    discountInr: orderObj.discountInr,
+    totalInr: orderObj.totalInr,
+    hasDigitalItems: orderObj.hasDigitalItems,
+    hasPhysicalItems: orderObj.hasPhysicalItems,
+    projectBrief: orderObj.projectBrief,
+    shippingAddress: orderObj.shippingAddress,
+    paymentMethodName: orderObj.paymentMethodName,
+    paymentMethodType: orderObj.paymentMethodType,
+    paymentReference: orderObj.paymentReference,
+    paymentStatus: orderObj.paymentStatus,
+    status: orderObj.status,
     trackingCode: '',
     digitalDeliveryNote: '',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
 
-  await setDoc(doc(db, 'orders', orderId), payload);
+  await tryFirestoreWrite(async () => {
+    await setDoc(doc(db, 'orders', orderId), firestorePayload);
+    try {
+      await setDoc(doc(db, 'payments', paymentId), {
+        orderId,
+        orderCode,
+        userId: uid,
+        customerName: orderObj.customerName,
+        customerEmail: orderObj.customerEmail,
+        amountInr: totalInr,
+        methodName: orderObj.paymentMethodName,
+        methodType: orderObj.paymentMethodType,
+        transactionId: cleanRef,
+        status: paymentStatus,
+        verifiedBy: '',
+        adminNote: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.warn('Payment ledger entry skipped:', err);
+    }
+  }, `orders/${orderId}`);
 
-  // Record matching transaction in `payments` ledger (never auto-Paid)
-  const paymentId = sanitizeId(`pay-${orderId}`);
-  try {
-    await setDoc(doc(db, 'payments', paymentId), {
-      orderId,
-      orderCode,
-      userId: uid,
-      customerName: payload.customerName,
-      customerEmail: payload.customerEmail,
-      amountInr: totalInr,
-      methodName: payload.paymentMethodName,
-      methodType: payload.paymentMethodType,
-      transactionId: cleanRef,
-      status: paymentStatus,
-      verifiedBy: '',
-      adminNote: '',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (err) {
-    console.warn('Payment ledger entry skipped:', err);
-  }
-
-  const now = Date.now();
-  return {
-    id: orderId,
-    ...payload,
-    createdAtMs: now,
-    updatedAtMs: now,
-  };
+  return orderObj;
 }
 
 export async function fetchCustomerOrders(uid: string): Promise<RivoOrder[]> {
@@ -1781,8 +2251,13 @@ export async function fetchCustomerOrders(uid: string): Promise<RivoOrder[]> {
     return snap.docs
       .map((d) => mapOrderDoc(d.id, d.data()))
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
-  } catch {
-    return [];
+  } catch (error) {
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<RivoOrder>('orders')
+      .filter((o) => o.userId === uid)
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
   }
 }
 
@@ -1791,29 +2266,15 @@ export async function fetchCustomerPayments(uid: string): Promise<PaymentTransac
     const q = query(collection(db, 'payments'), where('userId', '==', uid), limit(60));
     const snap = await getDocs(q);
     return snap.docs
-      .map((d) => {
-        const v = d.data();
-        return {
-          id: d.id,
-          orderId: String(v.orderId ?? ''),
-          orderCode: String(v.orderCode ?? ''),
-          userId: String(v.userId ?? ''),
-          customerName: String(v.customerName ?? ''),
-          customerEmail: String(v.customerEmail ?? ''),
-          amountInr: Number(v.amountInr ?? 0),
-          methodName: String(v.methodName ?? ''),
-          methodType: (v.methodType as OrderPaymentType) ?? 'manual',
-          transactionId: String(v.transactionId ?? ''),
-          status: (v.status as PaymentStatus) ?? 'Unpaid',
-          verifiedBy: String(v.verifiedBy ?? ''),
-          adminNote: String(v.adminNote ?? ''),
-          createdAtMs: toTimestampMs(v.createdAt),
-          updatedAtMs: toTimestampMs(v.updatedAt),
-        };
-      })
+      .map((d) => mapPaymentDoc(d.id, d.data()))
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
-  } catch {
-    return [];
+  } catch (error) {
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<PaymentTransaction>('payments')
+      .filter((p) => p.userId === uid)
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
   }
 }
 
@@ -1822,12 +2283,13 @@ export function subscribeAdminOrders(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(150));
-  return onSnapshot(
+  return subscribeWithLocalFallback<RivoOrder>(
+    'orders',
     q,
-    (snapshot) => {
-      onData(snapshot.docs.map((docSnap) => mapOrderDoc(docSnap.id, docSnap.data())));
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    mapOrderDoc,
+    (items) => items.sort((a, b) => b.createdAtMs - a.createdAtMs),
+    onData,
+    onError
   );
 }
 
@@ -1836,38 +2298,24 @@ export function subscribeAdminPayments(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'payments'), orderBy('createdAt', 'desc'), limit(150));
-  return onSnapshot(
+  return subscribeWithLocalFallback<PaymentTransaction>(
+    'payments',
     q,
-    (snap) => {
-      onData(
-        snap.docs.map((d) => {
-          const v = d.data();
-          return {
-            id: d.id,
-            orderId: String(v.orderId ?? ''),
-            orderCode: String(v.orderCode ?? ''),
-            userId: String(v.userId ?? ''),
-            customerName: String(v.customerName ?? ''),
-            customerEmail: String(v.customerEmail ?? ''),
-            amountInr: Number(v.amountInr ?? 0),
-            methodName: String(v.methodName ?? ''),
-            methodType: (v.methodType as OrderPaymentType) ?? 'manual',
-            transactionId: String(v.transactionId ?? ''),
-            status: (v.status as PaymentStatus) ?? 'Unpaid',
-            verifiedBy: String(v.verifiedBy ?? ''),
-            adminNote: String(v.adminNote ?? ''),
-            createdAtMs: toTimestampMs(v.createdAt),
-            updatedAtMs: toTimestampMs(v.updatedAt),
-          };
-        })
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    mapPaymentDoc,
+    (items) => items.sort((a, b) => b.createdAtMs - a.createdAtMs),
+    onData,
+    onError
   );
 }
 
 export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
-  await updateDoc(doc(db, 'orders', orderId), { status, updatedAt: serverTimestamp() });
+  const existing = readLocalCollection<RivoOrder>('orders').find((o) => o.id === orderId);
+  if (existing) {
+    upsertLocalItem('orders', { ...existing, status, updatedAtMs: Date.now() });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'orders', orderId), { status, updatedAt: serverTimestamp() });
+  }, `orders/${orderId}`);
   await logAdminAction('Update Order Status', 'orders', orderId, `Status -> ${status}`);
 }
 
@@ -1876,12 +2324,25 @@ export async function updateOrderFulfillment(
   trackingCode: string,
   digitalDeliveryNote: string
 ): Promise<void> {
-  await updateDoc(doc(db, 'orders', orderId), {
-    trackingCode: clampString(trackingCode, 80),
-    digitalDeliveryNote: clampString(digitalDeliveryNote, 600),
-    updatedAt: serverTimestamp(),
-  });
-  await logAdminAction('Update Fulfillment', 'orders', orderId, `Tracking: ${trackingCode}`);
+  const cleanTrack = clampString(trackingCode, 80);
+  const cleanNote = clampString(digitalDeliveryNote, 600);
+  const existing = readLocalCollection<RivoOrder>('orders').find((o) => o.id === orderId);
+  if (existing) {
+    upsertLocalItem('orders', {
+      ...existing,
+      trackingCode: cleanTrack,
+      digitalDeliveryNote: cleanNote,
+      updatedAtMs: Date.now(),
+    });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'orders', orderId), {
+      trackingCode: cleanTrack,
+      digitalDeliveryNote: cleanNote,
+      updatedAt: serverTimestamp(),
+    });
+  }, `orders/${orderId}`);
+  await logAdminAction('Update Fulfillment', 'orders', orderId, `Tracking: ${cleanTrack}`);
 }
 
 export async function updateOrderPaymentStatus(
@@ -1890,92 +2351,63 @@ export async function updateOrderPaymentStatus(
   adminNote = ''
 ): Promise<void> {
   const actor = auth.currentUser?.email || ADMIN_EMAIL;
-  await updateDoc(doc(db, 'orders', orderId), {
-    paymentStatus,
-    updatedAt: serverTimestamp(),
-  });
-  // Sync matching `payments` transaction doc if present
+  const cleanNote = clampString(adminNote, 300);
+  const existingOrder = readLocalCollection<RivoOrder>('orders').find((o) => o.id === orderId);
+  if (existingOrder) {
+    upsertLocalItem('orders', { ...existingOrder, paymentStatus, updatedAtMs: Date.now() });
+  }
   const payId = sanitizeId(`pay-${orderId}`);
-  try {
-    await updateDoc(doc(db, 'payments', payId), {
+  const existingPay = readLocalCollection<PaymentTransaction>('payments').find((p) => p.id === payId);
+  if (existingPay) {
+    upsertLocalItem('payments', {
+      ...existingPay,
       status: paymentStatus,
       verifiedBy: actor,
-      adminNote: clampString(adminNote, 300),
+      adminNote: cleanNote,
+      updatedAtMs: Date.now(),
+    });
+  }
+
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'orders', orderId), {
+      paymentStatus,
       updatedAt: serverTimestamp(),
     });
-  } catch {
-    // Payment ledger doc may not exist for legacy orders
-  }
+    try {
+      await updateDoc(doc(db, 'payments', payId), {
+        status: paymentStatus,
+        verifiedBy: actor,
+        adminNote: cleanNote,
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Payment ledger doc may not exist for legacy orders
+    }
+  }, `payments/${payId}`);
+
   await logAdminAction(
     'Verify Payment',
     'payments',
     orderId,
-    `Payment -> ${paymentStatus}${adminNote ? ` (${adminNote})` : ''}`
+    `Payment -> ${paymentStatus}${cleanNote ? ` (${cleanNote})` : ''}`
   );
 }
 
 export async function deleteAdminOrder(orderId: string): Promise<void> {
-  await deleteDoc(doc(db, 'orders', orderId));
+  removeLocalItem('orders', orderId);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'orders', orderId));
+  }, `orders/${orderId}`);
   await logAdminAction('Delete Order', 'orders', orderId, `Deleted order ${orderId}`);
 }
 
 // ------------------------------------------------------------------
 // Support Tickets & Threaded Messages (`supportTickets` + `supportMessages`)
 // ------------------------------------------------------------------
-export async function createSupportTicket(input: {
-  customerName: string;
-  customerEmail: string;
-  category: string;
-  orderCode: string;
-  subject: string;
-  message: string;
-}): Promise<SupportTicket> {
-  const rand = Math.random().toString(36).substring(2, 6).toUpperCase() + String(Date.now()).slice(-2);
-  const ticketNumber = `RIVO-TKT-${rand.replace(/[^A-Z0-9]/g, 'X').slice(0, 6)}`;
-  const id = ticketNumber; // Use exact Ticket Number as doc ID so direct lookup by ticketNumber works cleanly!
-  const uid = auth.currentUser?.uid || '';
-
-  const payload = {
-    ticketNumber,
-    userId: uid,
-    customerName: clampString(input.customerName, 100),
-    customerEmail: clampString(input.customerEmail, 120),
-    category: clampString(input.category || 'Order Help', 60),
-    orderCode: clampString(input.orderCode || '', 40).toUpperCase(),
-    subject: clampString(input.subject, 160),
-    message: clampString(input.message, 2000),
-    status: 'Open' as TicketStatus,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-
-  await setDoc(doc(db, 'supportTickets', id), payload);
-
-  // Add initial message to thread
-  const msgId = sanitizeId(`msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
-  await setDoc(doc(db, 'supportMessages', msgId), {
-    ticketId: id,
-    senderRole: 'customer',
-    senderName: payload.customerName,
-    message: payload.message,
-    createdAt: serverTimestamp(),
-  });
-
-  const now = Date.now();
-  return { id, ...payload, createdAtMs: now, updatedAtMs: now };
-}
-
-export async function lookupSupportTicketByNumber(
-  ticketNumber: string
-): Promise<SupportTicket | null> {
-  const clean = ticketNumber.trim().toUpperCase();
-  if (!clean) return null;
-  const snap = await getDoc(doc(db, 'supportTickets', clean));
-  if (!snap.exists()) return null;
-  const d = snap.data();
+function mapTicketDoc(id: string, d: Record<string, unknown>): SupportTicket {
   return {
-    id: snap.id,
-    ticketNumber: String(d.ticketNumber ?? snap.id),
+    id,
+    ticketNumber: String(d.ticketNumber ?? id),
     userId: String(d.userId ?? ''),
     customerName: String(d.customerName ?? ''),
     customerEmail: String(d.customerEmail ?? ''),
@@ -1989,31 +2421,109 @@ export async function lookupSupportTicketByNumber(
   };
 }
 
+export async function createSupportTicket(input: {
+  customerName: string;
+  customerEmail: string;
+  category: string;
+  orderCode: string;
+  subject: string;
+  message: string;
+}): Promise<SupportTicket> {
+  const rand = Math.random().toString(36).substring(2, 6).toUpperCase() + String(Date.now()).slice(-2);
+  const ticketNumber = `RIVO-TKT-${rand.replace(/[^A-Z0-9]/g, 'X').slice(0, 6)}`;
+  const id = ticketNumber;
+  const uid = auth.currentUser?.uid || '';
+  const now = Date.now();
+
+  const ticketObj: SupportTicket = {
+    id,
+    ticketNumber,
+    userId: uid,
+    customerName: clampString(input.customerName, 100),
+    customerEmail: clampString(input.customerEmail, 120),
+    category: clampString(input.category || 'Order Help', 60),
+    orderCode: clampString(input.orderCode || '', 40).toUpperCase(),
+    subject: clampString(input.subject, 160),
+    message: clampString(input.message, 2000),
+    status: 'Open',
+    createdAtMs: now,
+    updatedAtMs: now,
+  };
+  upsertLocalItem('supportTickets', ticketObj);
+
+  const msgId = sanitizeId(`msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+  const msgObj: SupportMessage = {
+    id: msgId,
+    ticketId: id,
+    senderRole: 'customer',
+    senderName: ticketObj.customerName,
+    message: ticketObj.message,
+    createdAtMs: now,
+  };
+  upsertLocalItem('supportMessages', msgObj);
+
+  await tryFirestoreWrite(async () => {
+    await setDoc(doc(db, 'supportTickets', id), {
+      ticketNumber: ticketObj.ticketNumber,
+      userId: ticketObj.userId,
+      customerName: ticketObj.customerName,
+      customerEmail: ticketObj.customerEmail,
+      category: ticketObj.category,
+      orderCode: ticketObj.orderCode,
+      subject: ticketObj.subject,
+      message: ticketObj.message,
+      status: ticketObj.status,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(doc(db, 'supportMessages', msgId), {
+      ticketId: id,
+      senderRole: 'customer',
+      senderName: ticketObj.customerName,
+      message: ticketObj.message,
+      createdAt: serverTimestamp(),
+    });
+  }, `supportTickets/${id}`);
+
+  return ticketObj;
+}
+
+export async function lookupSupportTicketByNumber(
+  ticketNumber: string
+): Promise<SupportTicket | null> {
+  const clean = ticketNumber.trim().toUpperCase();
+  if (!clean) return null;
+  try {
+    const snap = await getDoc(doc(db, 'supportTickets', clean));
+    if (snap.exists()) {
+      return mapTicketDoc(snap.id, snap.data());
+    }
+  } catch (error) {
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+  }
+  return (
+    readLocalCollection<SupportTicket>('supportTickets').find(
+      (t) => t.ticketNumber.toUpperCase() === clean || t.id.toUpperCase() === clean
+    ) || null
+  );
+}
+
 export async function fetchCustomerTickets(uid: string): Promise<SupportTicket[]> {
   try {
     const q = query(collection(db, 'supportTickets'), where('userId', '==', uid), limit(40));
     const snap = await getDocs(q);
     return snap.docs
-      .map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          ticketNumber: String(d.ticketNumber ?? docSnap.id),
-          userId: String(d.userId ?? ''),
-          customerName: String(d.customerName ?? ''),
-          customerEmail: String(d.customerEmail ?? ''),
-          category: String(d.category ?? 'General'),
-          orderCode: String(d.orderCode ?? ''),
-          subject: String(d.subject ?? ''),
-          message: String(d.message ?? ''),
-          status: (d.status as TicketStatus) ?? 'Open',
-          createdAtMs: toTimestampMs(d.createdAt),
-          updatedAtMs: toTimestampMs(d.updatedAt),
-        };
-      })
+      .map((docSnap) => mapTicketDoc(docSnap.id, docSnap.data()))
       .sort((a, b) => b.createdAtMs - a.createdAtMs);
-  } catch {
-    return [];
+  } catch (error) {
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<SupportTicket>('supportTickets')
+      .filter((t) => t.userId === uid)
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
   }
 }
 
@@ -2021,24 +2531,57 @@ export function subscribeTicketMessages(
   ticketId: string,
   onData: (messages: SupportMessage[]) => void
 ): () => void {
-  const q = query(collection(db, 'supportMessages'), where('ticketId', '==', ticketId), limit(100));
-  return onSnapshot(q, (snap) => {
-    onData(
-      snap.docs
-        .map((d) => {
-          const v = d.data();
-          return {
-            id: d.id,
-            ticketId: String(v.ticketId ?? ticketId),
-            senderRole: v.senderRole === 'admin' ? ('admin' as const) : ('customer' as const),
-            senderName: String(v.senderName ?? ''),
-            message: String(v.message ?? ''),
-            createdAtMs: toTimestampMs(v.createdAt),
-          };
-        })
-        .sort((a, b) => a.createdAtMs - b.createdAtMs)
-    );
+  const emitLocal = () => {
+    const list = readLocalCollection<SupportMessage>('supportMessages')
+      .filter((m) => m.ticketId === ticketId)
+      .sort((a, b) => a.createdAtMs - b.createdAtMs);
+    onData(list);
+  };
+
+  if (shouldUseLocalOnly()) {
+    emitLocal();
+    return subscribeLocalCollection<SupportMessage>('supportMessages', () => emitLocal());
+  }
+
+  let fallbackMode = false;
+  const unsubLocal = subscribeLocalCollection<SupportMessage>('supportMessages', () => {
+    if (fallbackMode) emitLocal();
   });
+
+  const q = query(collection(db, 'supportMessages'), where('ticketId', '==', ticketId), limit(100));
+  const unsubFirestore = onSnapshot(
+    q,
+    (snap) => {
+      fallbackMode = false;
+      onData(
+        snap.docs
+          .map((d) => {
+            const v = d.data();
+            return {
+              id: d.id,
+              ticketId: String(v.ticketId ?? ticketId),
+              senderRole: v.senderRole === 'admin' ? ('admin' as const) : ('customer' as const),
+              senderName: String(v.senderName ?? ''),
+              message: String(v.message ?? ''),
+              createdAtMs: toTimestampMs(v.createdAt),
+            };
+          })
+          .sort((a, b) => a.createdAtMs - b.createdAtMs)
+      );
+    },
+    (error) => {
+      fallbackMode = true;
+      if (isOfflineOrTransientError(error)) {
+        reportFirebaseStatus('offline');
+      }
+      emitLocal();
+    }
+  );
+
+  return () => {
+    unsubLocal();
+    unsubFirestore();
+  };
 }
 
 export async function postSupportMessage(
@@ -2048,13 +2591,26 @@ export async function postSupportMessage(
   message: string
 ): Promise<void> {
   const msgId = sanitizeId(`msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
-  await setDoc(doc(db, 'supportMessages', msgId), {
+  const localMsg: SupportMessage = {
+    id: msgId,
     ticketId: clampString(ticketId, 80),
     senderRole,
     senderName: clampString(senderName, 100),
     message: clampString(message, 2000),
-    createdAt: serverTimestamp(),
-  });
+    createdAtMs: Date.now(),
+  };
+  upsertLocalItem('supportMessages', localMsg);
+
+  await tryFirestoreWrite(async () => {
+    await setDoc(doc(db, 'supportMessages', msgId), {
+      ticketId: localMsg.ticketId,
+      senderRole: localMsg.senderRole,
+      senderName: localMsg.senderName,
+      message: localMsg.message,
+      createdAt: serverTimestamp(),
+    });
+  }, `supportMessages/${msgId}`);
+
   if (senderRole === 'admin') {
     await logAdminAction('Reply Support Ticket', 'supportTickets', ticketId, clampString(message, 120));
   }
@@ -2065,30 +2621,13 @@ export function subscribeAdminTickets(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'supportTickets'), orderBy('createdAt', 'desc'), limit(120));
-  return onSnapshot(
+  return subscribeWithLocalFallback<SupportTicket>(
+    'supportTickets',
     q,
-    (snap) => {
-      onData(
-        snap.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            ticketNumber: String(d.ticketNumber ?? docSnap.id),
-            userId: String(d.userId ?? ''),
-            customerName: String(d.customerName ?? ''),
-            customerEmail: String(d.customerEmail ?? ''),
-            category: String(d.category ?? 'General'),
-            orderCode: String(d.orderCode ?? ''),
-            subject: String(d.subject ?? ''),
-            message: String(d.message ?? ''),
-            status: (d.status as TicketStatus) ?? 'Open',
-            createdAtMs: toTimestampMs(d.createdAt),
-            updatedAtMs: toTimestampMs(d.updatedAt),
-          };
-        })
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    mapTicketDoc,
+    (items) => items.sort((a, b) => b.createdAtMs - a.createdAtMs),
+    onData,
+    onError
   );
 }
 
@@ -2096,15 +2635,24 @@ export async function updateSupportTicketStatus(
   ticketId: string,
   status: TicketStatus
 ): Promise<void> {
-  await updateDoc(doc(db, 'supportTickets', ticketId), {
-    status,
-    updatedAt: serverTimestamp(),
-  });
+  const existing = readLocalCollection<SupportTicket>('supportTickets').find((t) => t.id === ticketId);
+  if (existing) {
+    upsertLocalItem('supportTickets', { ...existing, status, updatedAtMs: Date.now() });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'supportTickets', ticketId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  }, `supportTickets/${ticketId}`);
   await logAdminAction('Update Ticket Status', 'supportTickets', ticketId, `Status -> ${status}`);
 }
 
 export async function deleteAdminTicket(ticketId: string): Promise<void> {
-  await deleteDoc(doc(db, 'supportTickets', ticketId));
+  removeLocalItem('supportTickets', ticketId);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'supportTickets', ticketId));
+  }, `supportTickets/${ticketId}`);
   await logAdminAction('Delete Support Ticket', 'supportTickets', ticketId, `Deleted ${ticketId}`);
 }
 
@@ -2119,22 +2667,53 @@ export interface CreateInquiryInput {
   message: string;
 }
 
+function mapInquiryDoc(id: string, d: Record<string, unknown>): CustomerInquiry {
+  const st = String(d.status ?? 'New');
+  const status: InquiryStatus = st === 'Replied' || st === 'Archived' ? st : 'New';
+  return {
+    id,
+    customerName: String(d.customerName ?? ''),
+    businessName: String(d.businessName ?? ''),
+    contactInfo: String(d.contactInfo ?? ''),
+    category: String(d.category ?? 'General'),
+    message: String(d.message ?? ''),
+    status,
+    createdAtMs: toTimestampMs(d.createdAt),
+    updatedAtMs: toTimestampMs(d.updatedAt),
+  };
+}
+
 export async function createCustomerInquiry(input: CreateInquiryInput): Promise<CustomerInquiry> {
   const suffix = Math.random().toString(36).substring(2, 6);
   const inquiryId = sanitizeId(`inq-${Date.now()}-${suffix}`);
-  const payload = {
+  const now = Date.now();
+  const localObj: CustomerInquiry = {
+    id: inquiryId,
     customerName: clampString(input.customerName, 100),
     businessName: clampString(input.businessName || '', 120),
     contactInfo: clampString(input.contactInfo, 120),
     category: clampString(input.category || 'General', 60),
     message: clampString(input.message, 1500),
-    status: 'New' as InquiryStatus,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    status: 'New',
+    createdAtMs: now,
+    updatedAtMs: now,
   };
-  await setDoc(doc(db, 'inquiries', inquiryId), payload);
-  const now = Date.now();
-  return { id: inquiryId, ...payload, createdAtMs: now, updatedAtMs: now };
+  upsertLocalItem('inquiries', localObj);
+
+  await tryFirestoreWrite(async () => {
+    await setDoc(doc(db, 'inquiries', inquiryId), {
+      customerName: localObj.customerName,
+      businessName: localObj.businessName,
+      contactInfo: localObj.contactInfo,
+      category: localObj.category,
+      message: localObj.message,
+      status: 'New',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }, `inquiries/${inquiryId}`);
+
+  return localObj;
 }
 
 export function subscribeAdminInquiries(
@@ -2142,38 +2721,31 @@ export function subscribeAdminInquiries(
   onError: (err: Error) => void
 ): () => void {
   const q = query(collection(db, 'inquiries'), orderBy('createdAt', 'desc'), limit(100));
-  return onSnapshot(
+  return subscribeWithLocalFallback<CustomerInquiry>(
+    'inquiries',
     q,
-    (snapshot) => {
-      onData(
-        snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
-          const st = String(d.status ?? 'New');
-          const status: InquiryStatus = st === 'Replied' || st === 'Archived' ? st : 'New';
-          return {
-            id: docSnap.id,
-            customerName: String(d.customerName ?? ''),
-            businessName: String(d.businessName ?? ''),
-            contactInfo: String(d.contactInfo ?? ''),
-            category: String(d.category ?? 'General'),
-            message: String(d.message ?? ''),
-            status,
-            createdAtMs: toTimestampMs(d.createdAt),
-            updatedAtMs: toTimestampMs(d.updatedAt),
-          };
-        })
-      );
-    },
-    (error) => onError(error instanceof Error ? error : new Error(String(error)))
+    mapInquiryDoc,
+    (items) => items.sort((a, b) => b.createdAtMs - a.createdAtMs),
+    onData,
+    onError
   );
 }
 
 export async function updateInquiryStatus(inquiryId: string, status: InquiryStatus): Promise<void> {
-  await updateDoc(doc(db, 'inquiries', inquiryId), { status, updatedAt: serverTimestamp() });
+  const existing = readLocalCollection<CustomerInquiry>('inquiries').find((i) => i.id === inquiryId);
+  if (existing) {
+    upsertLocalItem('inquiries', { ...existing, status, updatedAtMs: Date.now() });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'inquiries', inquiryId), { status, updatedAt: serverTimestamp() });
+  }, `inquiries/${inquiryId}`);
   await logAdminAction('Update Inquiry Status', 'inquiries', inquiryId, `Status -> ${status}`);
 }
 
 export async function deleteAdminInquiry(inquiryId: string): Promise<void> {
-  await deleteDoc(doc(db, 'inquiries', inquiryId));
+  removeLocalItem('inquiries', inquiryId);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'inquiries', inquiryId));
+  }, `inquiries/${inquiryId}`);
   await logAdminAction('Delete Inquiry', 'inquiries', inquiryId, `Deleted inquiry ${inquiryId}`);
 }

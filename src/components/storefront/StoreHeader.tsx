@@ -3,6 +3,7 @@ import {
   Heart,
   Menu,
   Search,
+  ShieldCheck,
   ShoppingCart,
   User as UserIcon,
   X,
@@ -26,6 +27,7 @@ interface StoreHeaderProps {
   cartCount: number;
   wishlistCount: number;
   customerName?: string | null;
+  isAdmin?: boolean;
   onOpenCart: () => void;
   onSelectProduct: (product: RivoProduct) => void;
 }
@@ -40,6 +42,7 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
   cartCount,
   wishlistCount,
   customerName,
+  isAdmin = false,
   onOpenCart,
   onSelectProduct,
 }) => {
@@ -271,8 +274,19 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
           )}
         </div>
 
-        {/* Right: Account, Wishlist, Cart & Mobile Toggle */}
+        {/* Right: Admin Panel (Super Admin only), Account, Wishlist, Cart & Mobile Toggle */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {isAdmin && (
+            <a
+              href="/admin"
+              onClick={(e) => handleLinkClick(e, '/admin')}
+              className="hidden h-10 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-bold text-sky-300 transition-colors hover:border-sky-400 hover:bg-sky-500/25 hover:text-white whitespace-nowrap shrink-0 sm:inline-flex"
+            >
+              <ShieldCheck className="h-4 w-4 text-sky-400" />
+              <span>Admin Panel</span>
+            </a>
+          )}
+
           <a
             href="/account"
             onClick={(e) => handleLinkClick(e, '/account')}
@@ -408,6 +422,16 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
             >
               Contact Us
             </a>
+            {isAdmin && (
+              <a
+                href="/admin"
+                onClick={(e) => handleLinkClick(e, '/admin')}
+                className="col-span-2 flex items-center justify-center gap-2 rounded-lg border border-sky-500/50 bg-sky-500/15 px-3 py-2.5 text-xs font-bold text-sky-300"
+              >
+                <ShieldCheck className="h-4 w-4 text-sky-400" />
+                Open Admin Panel
+              </a>
+            )}
           </div>
         </div>
       )}

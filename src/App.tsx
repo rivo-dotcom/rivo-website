@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminLoginGate } from './components/admin/AdminLoginGate';
 import { AdminShell } from './components/admin/AdminShell';
 import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
+import { FirebaseStatusBanner } from './components/FirebaseStatusBanner';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import {
   AllProductsPage,
@@ -43,8 +44,13 @@ import {
   fetchEnabledPaymentMethods,
   fetchStoreSettings,
   saveUserProfile,
+  signOutUser,
   verifyAdminAccess,
 } from './lib/firebase';
+import {
+  getLocalSuperAdminSession,
+  setLocalSuperAdminSession,
+} from './lib/localFallback';
 import { applyRouteSeo } from './lib/seo';
 import {
   CartItem,
@@ -83,7 +89,11 @@ export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [checkingAdmin, setCheckingAdmin] = useState(false);
   const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
+  const [localAdminBackup, setLocalAdminBackup] = useState<boolean>(() =>
+    getLocalSuperAdminSession()
+  );
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const hasAdminAccess = isAuthorizedAdmin || localAdminBackup;
 
   // Storefront Live Data (backed by Firestore with resilient defaults for first-time boot)
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
@@ -235,6 +245,11 @@ export function App() {
 
   useEffect(() => {
     void loadStorefront();
+    const onLocalDbChange = () => {
+      void loadStorefront();
+    };
+    window.addEventListener('rivo:local-db-change', onLocalDbChange);
+    return () => window.removeEventListener('rivo:local-db-change', onLocalDbChange);
   }, [loadStorefront]);
 
   // Dynamic SEO metadata update on every route transition
@@ -352,7 +367,7 @@ export function App() {
   // COMPLETELY SEPARATE PRIVATE ADMIN CONSOLE (`/admin`)
   // =========================================================================
   if (isAdminRoute) {
-    if (!authReady || checkingAdmin || !authUser || !isAuthorizedAdmin) {
+    if (!localAdminBackup && (!authReady || checkingAdmin || !authUser || !isAuthorizedAdmin)) {
       return (
         <AdminLoginGate
           user={authUser}
@@ -360,6 +375,10 @@ export function App() {
           checkingAccess={checkingAdmin}
           isAuthorizedAdmin={isAuthorizedAdmin}
           onRefreshAccess={() => refreshAdminAccess(auth.currentUser)}
+          onEnterLocalBackupAdmin={() => {
+            setLocalSuperAdminSession(true);
+            setLocalAdminBackup(true);
+          }}
           onGoToStorefront={() => navigate('/')}
         />
       );
@@ -368,8 +387,14 @@ export function App() {
     return (
       <AdminShell
         user={authUser}
+        isLocalBackupMode={localAdminBackup && !isAuthorizedAdmin}
         settings={settings}
         onSettingsUpdated={setSettings}
+        onSignOut={async () => {
+          setLocalSuperAdminSession(false);
+          setLocalAdminBackup(false);
+          await signOutUser();
+        }}
         onGoToStorefront={() => {
           void loadStorefront();
           navigate('/');
@@ -472,6 +497,7 @@ export function App() {
           profile={userProfile}
           products={products}
           wishlistIds={wishlistIds}
+          isAdmin={hasAdminAccess}
           onToggleWishlist={toggleWishlist}
           onQuickAddProduct={quickAddProduct}
           onProfileSaved={setUserProfile}
@@ -514,6 +540,7 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#070D19] text-slate-100">
+      <FirebaseStatusBanner />
       <StoreHeader
         currentPath={path}
         onNavigate={navigate}
@@ -524,6 +551,7 @@ export function App() {
         cartCount={cartCount}
         wishlistCount={wishlistIds.length}
         customerName={userProfile?.displayName || authUser?.displayName}
+        isAdmin={hasAdminAccess}
         onOpenCart={() => setCartOpen(true)}
         onSelectProduct={setActiveProduct}
       />

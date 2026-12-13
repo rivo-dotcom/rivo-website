@@ -30,12 +30,12 @@ service cloud.firestore {
     }
 
     function isPrimaryOwner() {
-      return isVerifiedUser() && request.auth.token.email == 'aaravojha93@gmail.com';
+      return isSignedIn() && request.auth.token.email == 'aaravojha93@gmail.com';
     }
 
     function isAdmin() {
-      return isVerifiedUser() && (
-        request.auth.token.email == 'aaravojha93@gmail.com' ||
+      return isPrimaryOwner() || (
+        isVerifiedUser() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -82,7 +82,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
 
-      allow create: if isSignedIn() &&
+      allow create: if isPrimaryOwner() || (isSignedIn() &&
         request.auth.uid == userId &&
         incoming().keys().hasOnly([
           'displayName',
@@ -98,9 +98,9 @@ service cloud.firestore {
         ]) &&
         incoming().displayName is string && incoming().displayName.size() <= 100 &&
         incoming().email is string && incoming().email.size() <= 120 &&
-        incoming().wishlist is list && incoming().wishlist.size() <= 100;
+        incoming().wishlist is list && incoming().wishlist.size() <= 100);
 
-      allow update: if isSignedIn() &&
+      allow update: if isPrimaryOwner() || (isSignedIn() &&
         (request.auth.uid == userId || isAdmin()) &&
         incoming().keys().hasOnly([
           'displayName',
@@ -115,7 +115,7 @@ service cloud.firestore {
           'updatedAt'
         ]) &&
         incoming().displayName is string && incoming().displayName.size() <= 100 &&
-        incoming().wishlist is list && incoming().wishlist.size() <= 100;
+        incoming().wishlist is list && incoming().wishlist.size() <= 100);
 
       allow delete: if isAdmin();
     }
@@ -124,7 +124,7 @@ service cloud.firestore {
     // Collection: admins (Private role management — never public)
     // ------------------------------------------------------------------
     match /admins/{adminUid} {
-      allow get: if isVerifiedUser() && isValidId(adminUid) && (request.auth.uid == adminUid || isPrimaryOwner());
+      allow get: if isPrimaryOwner() || (isVerifiedUser() && isValidId(adminUid) && request.auth.uid == adminUid);
       allow list: if isPrimaryOwner();
       allow create, update, delete: if isPrimaryOwner() && isValidId(adminUid);
     }
@@ -208,7 +208,7 @@ service cloud.firestore {
       );
       allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
 
-      allow create: if isValidId(orderId) &&
+      allow create: if isPrimaryOwner() || (isValidId(orderId) &&
         incoming().orderCode is string && incoming().orderCode.matches('^RIVO-[A-Z0-9]{4,10}$') &&
         incoming().customerName is string && incoming().customerName.size() >= 2 && incoming().customerName.size() <= 100 &&
         incoming().customerEmail is string && incoming().customerEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
@@ -218,13 +218,13 @@ service cloud.firestore {
         isValidPaymentMethodType(incoming().paymentMethodType) &&
         incoming().status == 'Pending' &&
         incoming().paymentStatus in ['Unpaid', 'Verification Pending'] &&
-        (!('userId' in incoming()) || incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid));
+        (!('userId' in incoming()) || incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid)));
 
-      allow update: if isAdmin() &&
+      allow update: if isPrimaryOwner() || (isAdmin() &&
         isValidId(orderId) &&
         isValidOrderStatus(incoming().status) &&
         isValidPaymentStatus(incoming().paymentStatus) &&
-        incoming().orderCode == existing().orderCode;
+        incoming().orderCode == existing().orderCode);
 
       allow delete: if isAdmin() && isValidId(orderId);
     }
@@ -239,16 +239,16 @@ service cloud.firestore {
       );
       allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
 
-      allow create: if isValidId(paymentId) &&
+      allow create: if isPrimaryOwner() || (isValidId(paymentId) &&
         incoming().orderId is string && incoming().orderId.size() >= 2 &&
         incoming().orderCode is string && incoming().orderCode.size() >= 5 &&
         (incoming().amountInr is int || incoming().amountInr is float) && incoming().amountInr > 0 &&
         incoming().status in ['Unpaid', 'Verification Pending'] &&
-        (!('userId' in incoming()) || incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid));
+        (!('userId' in incoming()) || incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid)));
 
-      allow update: if isAdmin() &&
+      allow update: if isPrimaryOwner() || (isAdmin() &&
         isValidId(paymentId) &&
-        isValidPaymentStatus(incoming().status);
+        isValidPaymentStatus(incoming().status));
 
       allow delete: if isAdmin() && isValidId(paymentId);
     }
@@ -379,17 +379,17 @@ service cloud.firestore {
     // Collection: websiteSettings & settings (Public read store config; Admin write)
     // ------------------------------------------------------------------
     match /websiteSettings/{settingId} {
-      allow get: if settingId in ['main', 'store'];
-      allow list: if false;
+      allow get: if isPrimaryOwner() || settingId in ['main', 'store'];
+      allow list: if isPrimaryOwner();
       allow create, update: if isAdmin() && settingId in ['main', 'store'];
-      allow delete: if false;
+      allow delete: if isPrimaryOwner();
     }
 
     match /settings/{settingId} {
-      allow get: if settingId in ['main', 'store'];
-      allow list: if false;
+      allow get: if isPrimaryOwner() || settingId in ['main', 'store'];
+      allow list: if isPrimaryOwner();
       allow create, update: if isAdmin() && settingId in ['main', 'store'];
-      allow delete: if false;
+      allow delete: if isPrimaryOwner();
     }
 
     // ------------------------------------------------------------------
@@ -401,7 +401,7 @@ service cloud.firestore {
         isValidId(logId) &&
         incoming().action is string && incoming().action.size() >= 2 && incoming().action.size() <= 120 &&
         incoming().actorEmail is string && incoming().actorEmail.size() >= 5 && incoming().actorEmail.size() <= 120;
-      allow update, delete: if false;
+      allow update, delete: if isPrimaryOwner();
     }
   }
 }

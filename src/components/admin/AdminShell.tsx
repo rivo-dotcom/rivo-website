@@ -21,6 +21,7 @@ import {
 import { RIVO_LOGO_IMAGE } from '../../data/defaultCatalog';
 import {
   ADMIN_EMAIL,
+  isSuperAdminEmail,
   signOutUser,
   subscribeAdminBanners,
   subscribeAdminCategories,
@@ -75,10 +76,14 @@ import {
   AdminSupportInbox,
 } from './AdminSupportAndSettings';
 
+import { FirebaseStatusBanner } from '../FirebaseStatusBanner';
+
 interface AdminShellProps {
-  user: User;
+  user: User | null;
+  isLocalBackupMode?: boolean;
   settings: StoreSettings;
   onSettingsUpdated: (next: StoreSettings) => void;
+  onSignOut?: () => Promise<void> | void;
   onGoToStorefront: () => void;
 }
 
@@ -98,10 +103,14 @@ type AdminTab =
 
 export const AdminShell: React.FC<AdminShellProps> = ({
   user,
+  isLocalBackupMode = false,
   settings,
   onSettingsUpdated,
+  onSignOut,
   onGoToStorefront,
 }) => {
+  const effectiveEmail = user?.email || ADMIN_EMAIL;
+  const isOwner = isSuperAdminEmail(effectiveEmail);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [syncError, setSyncError] = useState('');
@@ -140,11 +149,11 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       subscribeAdminBanners(setBanners, onErr),
       subscribeAdminLogs(setLogs, onErr),
     ];
-    if (user.email?.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+    if (isOwner) {
       unsubs.push(subscribeAdminRecords(setAdmins, onErr));
     }
     return () => unsubs.forEach((u) => u());
-  }, [user.email]);
+  }, [isOwner, isLocalBackupMode]);
 
   const navItems: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
     { id: 'overview', label: 'Dashboard & Analytics', icon: LayoutDashboard },
@@ -227,7 +236,17 @@ export const AdminShell: React.FC<AdminShellProps> = ({
         </nav>
 
         <div className="border-t border-slate-800 p-4 text-xs">
-          <p className="truncate font-semibold text-white">{user.email}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="truncate font-semibold text-white">{effectiveEmail}</p>
+            {isOwner && (
+              <span className="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-300 uppercase">
+                Super
+              </span>
+            )}
+          </div>
+          {isLocalBackupMode && (
+            <p className="mt-1 text-[10px] text-amber-300">Local Fallback Preview Mode</p>
+          )}
           <div className="mt-3 flex gap-2">
             <button
               type="button"
@@ -238,7 +257,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => void signOutUser()}
+              onClick={() => void (onSignOut ? onSignOut() : signOutUser())}
               className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-800 py-2 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20"
             >
               <LogOut className="h-3.5 w-3.5" /> Sign Out
@@ -249,6 +268,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
+        <FirebaseStatusBanner />
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -264,7 +284,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
             </h1>
           </div>
           <span className="hidden font-mono text-xs text-slate-500 sm:inline">
-            Live Firestore Sync
+            {isLocalBackupMode ? 'localStorage Fallback Sync' : 'Live Firestore Sync'}
           </span>
         </header>
 
@@ -310,7 +330,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           )}
           {activeTab === 'security' && (
             <AdminSecurityAndLogs
-              currentEmail={user.email || ''}
+              currentEmail={effectiveEmail}
               admins={admins}
               logs={logs}
             />
