@@ -29,6 +29,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isPrimaryOwner() {
+      return isVerifiedUser() && request.auth.token.email == 'aaravojha93@gmail.com';
+    }
+
     function isAdmin() {
       return isVerifiedUser() && (
         request.auth.token.email == 'aaravojha93@gmail.com' ||
@@ -36,42 +40,25 @@ service cloud.firestore {
       );
     }
 
-    // ------------------------------------------------------------------
-    // Validation Blueprints
-    // ------------------------------------------------------------------
-    function isValidCategory(cat) {
-      return cat is string && cat in [
-        'Websites',
-        'IDs',
-        'Logos',
-        'Plugins',
-        'UGC Ads',
-        'Faceless Videos',
-        'Prompts',
-        'Gaming Equipment'
-      ];
-    }
-
     function isValidItemType(itemType) {
-      return itemType is string && itemType in ['digital', 'physical'];
+      return itemType is string && itemType in ['digital', 'physical', 'service'];
     }
 
     function isValidOrderStatus(status) {
       return status is string && status in [
         'Pending',
-        'In Progress',
-        'Completed',
+        'Confirmed',
+        'Processing',
         'Shipped',
-        'Cancelled'
+        'Delivered',
+        'Cancelled',
+        'In Progress',
+        'Completed'
       ];
     }
 
     function isValidPaymentMethodType(methodType) {
-      return methodType is string && methodType in ['upi', 'bank', 'link', 'cod', 'custom'];
-    }
-
-    function isValidOrderPaymentType(methodType) {
-      return methodType is string && methodType in ['upi', 'bank', 'link', 'cod', 'custom', 'manual'];
+      return methodType is string && methodType in ['upi', 'bank', 'link', 'cod', 'razorpay', 'custom', 'manual'];
     }
 
     function isValidPaymentStatus(status) {
@@ -79,399 +66,342 @@ service cloud.firestore {
         'Unpaid',
         'Verification Pending',
         'Paid',
+        'Rejected',
         'Refunded'
       ];
     }
 
-    function isValidProduct(data) {
-      return data.keys().hasAll([
-        'title',
-        'category',
-        'itemType',
-        'priceInr',
-        'deliveryEstimate',
-        'summary',
-        'deliverables',
-        'variants',
-        'imageUrl',
-        'visualKey',
-        'featured',
-        'active',
-        'createdAt',
-        'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'title',
-        'category',
-        'itemType',
-        'priceInr',
-        'deliveryEstimate',
-        'summary',
-        'deliverables',
-        'variants',
-        'imageUrl',
-        'visualKey',
-        'featured',
-        'active',
-        'createdAt',
-        'updatedAt'
-      ]) &&
-      data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
-      isValidCategory(data.category) &&
-      isValidItemType(data.itemType) &&
-      (data.priceInr is int || data.priceInr is float) && data.priceInr > 0 && data.priceInr <= 5000000 &&
-      data.deliveryEstimate is string && data.deliveryEstimate.size() >= 2 && data.deliveryEstimate.size() <= 60 &&
-      data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 500 &&
-      data.deliverables is list && data.deliverables.size() >= 1 && data.deliverables.size() <= 10 &&
-      data.deliverables[0] is string && data.deliverables[0].size() >= 1 && data.deliverables[0].size() <= 160 &&
-      data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 6 &&
-      data.variants[0] is map &&
-      data.variants[0].keys().hasAll(['label', 'priceDeltaInr']) &&
-      data.variants[0].keys().hasOnly(['label', 'priceDeltaInr']) &&
-      data.variants[0].label is string && data.variants[0].label.size() >= 1 && data.variants[0].label.size() <= 60 &&
-      (data.variants[0].priceDeltaInr is int || data.variants[0].priceDeltaInr is float) &&
-      data.variants[0].priceDeltaInr >= 0 && data.variants[0].priceDeltaInr <= 1000000 &&
-      data.imageUrl is string && data.imageUrl.size() <= 250000 &&
-      data.visualKey is string && data.visualKey.size() <= 40 &&
-      data.featured is bool &&
-      data.active is bool &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidProjectBrief(brief) {
-      return brief is map &&
-      brief.keys().hasAll(['brandName', 'goals', 'referenceUrl']) &&
-      brief.keys().hasOnly(['brandName', 'goals', 'referenceUrl']) &&
-      brief.brandName is string && brief.brandName.size() <= 120 &&
-      brief.goals is string && brief.goals.size() <= 1500 &&
-      brief.referenceUrl is string && brief.referenceUrl.size() <= 300;
-    }
-
-    function isValidShippingAddress(addr) {
-      return addr is map &&
-      addr.keys().hasAll(['line1', 'city', 'state', 'pinCode']) &&
-      addr.keys().hasOnly(['line1', 'city', 'state', 'pinCode']) &&
-      addr.line1 is string && addr.line1.size() <= 200 &&
-      addr.city is string && addr.city.size() <= 80 &&
-      addr.state is string && addr.state.size() <= 80 &&
-      addr.pinCode is string && addr.pinCode.size() <= 12;
-    }
-
-    function isValidOrderItem(item) {
-      return item is map &&
-      item.keys().hasAll([
-        'productId',
-        'title',
-        'category',
-        'itemType',
-        'variantLabel',
-        'unitPriceInr',
-        'quantity'
-      ]) &&
-      item.keys().hasOnly([
-        'productId',
-        'title',
-        'category',
-        'itemType',
-        'variantLabel',
-        'unitPriceInr',
-        'quantity'
-      ]) &&
-      isValidId(item.productId) &&
-      item.title is string && item.title.size() >= 2 && item.title.size() <= 120 &&
-      isValidCategory(item.category) &&
-      isValidItemType(item.itemType) &&
-      item.variantLabel is string && item.variantLabel.size() >= 1 && item.variantLabel.size() <= 60 &&
-      (item.unitPriceInr is int || item.unitPriceInr is float) && item.unitPriceInr > 0 && item.unitPriceInr <= 6000000 &&
-      item.quantity is int && item.quantity >= 1 && item.quantity <= 50;
-    }
-
-    function isValidOrder(data) {
-      return data.keys().hasAll([
-        'orderCode',
-        'customerName',
-        'customerEmail',
-        'customerPhone',
-        'items',
-        'totalInr',
-        'hasDigitalItems',
-        'hasPhysicalItems',
-        'projectBrief',
-        'shippingAddress',
-        'paymentMethodName',
-        'paymentMethodType',
-        'paymentReference',
-        'paymentStatus',
-        'status',
-        'createdAt',
-        'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'orderCode',
-        'customerName',
-        'customerEmail',
-        'customerPhone',
-        'items',
-        'totalInr',
-        'hasDigitalItems',
-        'hasPhysicalItems',
-        'projectBrief',
-        'shippingAddress',
-        'paymentMethodName',
-        'paymentMethodType',
-        'paymentReference',
-        'paymentStatus',
-        'status',
-        'createdAt',
-        'updatedAt'
-      ]) &&
-      data.orderCode is string && data.orderCode.size() >= 9 && data.orderCode.size() <= 16 &&
-      data.orderCode.matches('^RIVO-[A-Z0-9]{4,10}$') &&
-      data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
-      data.customerEmail is string && data.customerEmail.size() >= 5 && data.customerEmail.size() <= 120 &&
-      data.customerEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
-      data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 20 &&
-      data.customerPhone.matches('^[0-9+\\-\\s()]{7,20}$') &&
-      data.items is list && data.items.size() >= 1 && data.items.size() <= 20 &&
-      isValidOrderItem(data.items[0]) &&
-      (data.totalInr is int || data.totalInr is float) && data.totalInr > 0 && data.totalInr <= 10000000 &&
-      data.hasDigitalItems is bool &&
-      data.hasPhysicalItems is bool &&
-      (data.hasDigitalItems == true || data.hasPhysicalItems == true) &&
-      isValidProjectBrief(data.projectBrief) &&
-      isValidShippingAddress(data.shippingAddress) &&
-      data.paymentMethodName is string && data.paymentMethodName.size() >= 1 && data.paymentMethodName.size() <= 80 &&
-      isValidOrderPaymentType(data.paymentMethodType) &&
-      data.paymentReference is string && data.paymentReference.size() <= 120 &&
-      isValidPaymentStatus(data.paymentStatus) &&
-      isValidOrderStatus(data.status) &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidPaymentMethod(data) {
-      return data.keys().hasAll([
-        'name',
-        'type',
-        'upiId',
-        'accountName',
-        'accountNumber',
-        'ifscCode',
-        'bankName',
-        'paymentLink',
-        'qrImageUrl',
-        'instructions',
-        'enabled',
-        'createdAt',
-        'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'name',
-        'type',
-        'upiId',
-        'accountName',
-        'accountNumber',
-        'ifscCode',
-        'bankName',
-        'paymentLink',
-        'qrImageUrl',
-        'instructions',
-        'enabled',
-        'createdAt',
-        'updatedAt'
-      ]) &&
-      data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
-      isValidPaymentMethodType(data.type) &&
-      data.upiId is string && data.upiId.size() <= 120 &&
-      data.accountName is string && data.accountName.size() <= 120 &&
-      data.accountNumber is string && data.accountNumber.size() <= 60 &&
-      data.ifscCode is string && data.ifscCode.size() <= 30 &&
-      data.bankName is string && data.bankName.size() <= 100 &&
-      data.paymentLink is string && data.paymentLink.size() <= 400 &&
-      data.qrImageUrl is string && data.qrImageUrl.size() <= 250000 &&
-      data.instructions is string && data.instructions.size() <= 600 &&
-      data.enabled is bool &&
-      data.createdAt is timestamp &&
-      data.updatedAt is timestamp;
-    }
-
-    function isValidStoreSettings(data) {
-      return data.keys().hasAll([
-        'storeName',
-        'heroHeadline',
-        'heroSubtitle',
-        'supportEmail',
-        'whatsappNumber',
-        'announcementText',
-        'showAnnouncement',
-        'acceptingOrders',
-        'updatedAt'
-      ]) &&
-      data.keys().hasOnly([
-        'storeName',
-        'heroHeadline',
-        'heroSubtitle',
-        'supportEmail',
-        'whatsappNumber',
-        'announcementText',
-        'showAnnouncement',
-        'acceptingOrders',
-        'updatedAt'
-      ]) &&
-      data.storeName is string && data.storeName.size() >= 2 && data.storeName.size() <= 60 &&
-      data.heroHeadline is string && data.heroHeadline.size() >= 5 && data.heroHeadline.size() <= 140 &&
-      data.heroSubtitle is string && data.heroSubtitle.size() >= 5 && data.heroSubtitle.size() <= 320 &&
-      data.supportEmail is string && data.supportEmail.size() <= 120 &&
-      data.whatsappNumber is string && data.whatsappNumber.size() <= 30 &&
-      data.announcementText is string && data.announcementText.size() <= 160 &&
-      data.showAnnouncement is bool &&
-      data.acceptingOrders is bool &&
-      data.updatedAt is timestamp;
+    function isValidTicketStatus(status) {
+      return status is string && status in ['Open', 'In Progress', 'Resolved', 'Closed'];
     }
 
     // ------------------------------------------------------------------
-    // Collection: products
+    // Collection: users (Customer profiles & wishlist — strictly self or admin)
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        request.auth.uid == userId &&
+        incoming().keys().hasOnly([
+          'displayName',
+          'email',
+          'phone',
+          'address',
+          'city',
+          'state',
+          'pinCode',
+          'wishlist',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        incoming().displayName is string && incoming().displayName.size() <= 100 &&
+        incoming().email is string && incoming().email.size() <= 120 &&
+        incoming().wishlist is list && incoming().wishlist.size() <= 100;
+
+      allow update: if isSignedIn() &&
+        (request.auth.uid == userId || isAdmin()) &&
+        incoming().keys().hasOnly([
+          'displayName',
+          'email',
+          'phone',
+          'address',
+          'city',
+          'state',
+          'pinCode',
+          'wishlist',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        incoming().displayName is string && incoming().displayName.size() <= 100 &&
+        incoming().wishlist is list && incoming().wishlist.size() <= 100;
+
+      allow delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: admins (Private role management — never public)
+    // ------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && (request.auth.uid == adminUid || isPrimaryOwner());
+      allow list: if isPrimaryOwner();
+      allow create, update, delete: if isPrimaryOwner() && isValidId(adminUid);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: categories (Unlimited dynamic categories)
+    // ------------------------------------------------------------------
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create, update: if isAdmin() &&
+        isValidId(categoryId) &&
+        incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 80 &&
+        incoming().slug is string && incoming().slug.size() >= 2 && incoming().slug.size() <= 80 &&
+        incoming().active is bool;
+
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: products (Dynamic catalog with discount, stock, specs, gallery)
     // ------------------------------------------------------------------
     match /products/{productId} {
       allow get: if isValidId(productId) && (existing().active == true || isAdmin());
       allow list: if existing().active == true || isAdmin();
 
-      allow create: if isVerifiedUser() &&
+      allow create, update: if isAdmin() &&
         isValidId(productId) &&
-        isValidProduct(incoming()) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
+        incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 140 &&
+        incoming().category is string && incoming().category.size() >= 2 && incoming().category.size() <= 80 &&
+        isValidItemType(incoming().itemType) &&
+        (incoming().priceInr is int || incoming().priceInr is float) &&
+        incoming().priceInr > 0 && incoming().priceInr <= 5000000 &&
+        incoming().active is bool;
 
-      allow update: if isVerifiedUser() &&
-        isValidId(productId) &&
-        isValidProduct(incoming()) &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'title',
-          'category',
-          'itemType',
-          'priceInr',
-          'deliveryEstimate',
-          'summary',
-          'deliverables',
-          'variants',
-          'imageUrl',
-          'visualKey',
-          'featured',
-          'active',
-          'updatedAt'
-        ]) &&
-        isAdmin();
-
-      allow delete: if isVerifiedUser() && isValidId(productId) && isAdmin();
+      allow delete: if isAdmin() && isValidId(productId);
     }
 
     // ------------------------------------------------------------------
-    // Collection: orders (Contains customer PII — Admin-only reads)
+    // Collection: services (Dedicated creative & gaming services)
+    // ------------------------------------------------------------------
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create, update: if isAdmin() &&
+        isValidId(serviceId) &&
+        incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 140 &&
+        (incoming().priceInr is int || incoming().priceInr is float) &&
+        incoming().priceInr > 0 && incoming().priceInr <= 5000000 &&
+        incoming().active is bool;
+
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: demoWebsites (Dedicated Demo Websites showcase)
+    // ------------------------------------------------------------------
+    match /demoWebsites/{demoId} {
+      allow get: if isValidId(demoId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create, update: if isAdmin() &&
+        isValidId(demoId) &&
+        incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 120 &&
+        (incoming().startingPriceInr is int || incoming().startingPriceInr is float) &&
+        incoming().startingPriceInr > 0 && incoming().startingPriceInr <= 5000000 &&
+        incoming().active is bool;
+
+      allow delete: if isAdmin() && isValidId(demoId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: orders (Customer PII protected; manual payments never auto-Paid)
     // ------------------------------------------------------------------
     match /orders/{orderId} {
-      allow get: if isVerifiedUser() && isValidId(orderId) && isAdmin();
-      allow list: if isVerifiedUser() && isAdmin();
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
 
       allow create: if isValidId(orderId) &&
-        isValidOrder(incoming()) &&
+        incoming().orderCode is string && incoming().orderCode.matches('^RIVO-[A-Z0-9]{4,10}$') &&
+        incoming().customerName is string && incoming().customerName.size() >= 2 && incoming().customerName.size() <= 100 &&
+        incoming().customerEmail is string && incoming().customerEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        incoming().customerPhone is string && incoming().customerPhone.size() >= 7 && incoming().customerPhone.size() <= 20 &&
+        incoming().items is list && incoming().items.size() >= 1 && incoming().items.size() <= 30 &&
+        (incoming().totalInr is int || incoming().totalInr is float) && incoming().totalInr > 0 && incoming().totalInr <= 10000000 &&
+        isValidPaymentMethodType(incoming().paymentMethodType) &&
         incoming().status == 'Pending' &&
         incoming().paymentStatus in ['Unpaid', 'Verification Pending'] &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        (!('userId' in incoming()) || incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid));
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAdmin() &&
         isValidId(orderId) &&
-        isValidOrder(incoming()) &&
-        incoming().orderCode == existing().orderCode &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt']) &&
-        isAdmin();
+        isValidOrderStatus(incoming().status) &&
+        isValidPaymentStatus(incoming().paymentStatus) &&
+        incoming().orderCode == existing().orderCode;
 
-      allow delete: if isVerifiedUser() && isValidId(orderId) && isAdmin();
+      allow delete: if isAdmin() && isValidId(orderId);
     }
 
     // ------------------------------------------------------------------
-    // Collection: paymentMethods (Enabled public read for checkout; Admin CRUD)
+    // Collection: payments (Transaction ledger — manual payments require Admin verification)
+    // ------------------------------------------------------------------
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(paymentId) &&
+        incoming().orderId is string && incoming().orderId.size() >= 2 &&
+        incoming().orderCode is string && incoming().orderCode.size() >= 5 &&
+        (incoming().amountInr is int || incoming().amountInr is float) && incoming().amountInr > 0 &&
+        incoming().status in ['Unpaid', 'Verification Pending'] &&
+        (!('userId' in incoming()) || incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid));
+
+      allow update: if isAdmin() &&
+        isValidId(paymentId) &&
+        isValidPaymentStatus(incoming().status);
+
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: paymentMethods (Enabled checkout methods)
     // ------------------------------------------------------------------
     match /paymentMethods/{methodId} {
       allow get: if isValidId(methodId) && (existing().enabled == true || isAdmin());
       allow list: if existing().enabled == true || isAdmin();
 
-      allow create: if isVerifiedUser() &&
+      allow create, update: if isAdmin() &&
         isValidId(methodId) &&
-        isValidPaymentMethod(incoming()) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
+        incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 80 &&
+        isValidPaymentMethodType(incoming().type) &&
+        incoming().enabled is bool;
 
-      allow update: if isVerifiedUser() &&
-        isValidId(methodId) &&
-        isValidPaymentMethod(incoming()) &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'name',
-          'type',
-          'upiId',
-          'accountName',
-          'accountNumber',
-          'ifscCode',
-          'bankName',
-          'paymentLink',
-          'qrImageUrl',
-          'instructions',
-          'enabled',
-          'updatedAt'
-        ]) &&
-        isAdmin();
-
-      allow delete: if isVerifiedUser() && isValidId(methodId) && isAdmin();
+      allow delete: if isAdmin() && isValidId(methodId);
     }
 
     // ------------------------------------------------------------------
-    // Collection: settings (Single store configuration doc at settings/store)
+    // Collection: coupons (Active coupons readable for checkout; Admin CRUD)
     // ------------------------------------------------------------------
-    match /settings/{settingId} {
-      allow get: if settingId == 'store';
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create, update: if isAdmin() &&
+        isValidId(couponId) &&
+        incoming().code is string && incoming().code.size() >= 2 && incoming().code.size() <= 40 &&
+        incoming().discountType in ['percent', 'flat'] &&
+        (incoming().discountValue is int || incoming().discountValue is float) && incoming().discountValue > 0 &&
+        incoming().active is bool;
+
+      allow delete: if isAdmin() && isValidId(couponId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: reviews (Approved public read; moderated submissions)
+    // ------------------------------------------------------------------
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().approved == true || isAdmin());
+      allow list: if existing().approved == true || isAdmin();
+
+      allow create: if isValidId(reviewId) &&
+        incoming().customerName is string && incoming().customerName.size() >= 2 && incoming().customerName.size() <= 80 &&
+        incoming().rating is int && incoming().rating >= 1 && incoming().rating <= 5 &&
+        incoming().comment is string && incoming().comment.size() >= 5 && incoming().comment.size() <= 800 &&
+        (incoming().approved == false || isAdmin());
+
+      allow update, delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: supportTickets (Direct lookup by exact Ticket ID or owner; Admin full)
+    // ------------------------------------------------------------------
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId);
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(ticketId) &&
+        incoming().ticketNumber is string && incoming().ticketNumber.matches('^RIVO-TKT-[A-Z0-9]{4,10}$') &&
+        incoming().customerName is string && incoming().customerName.size() >= 2 && incoming().customerName.size() <= 100 &&
+        incoming().customerEmail is string && incoming().customerEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        incoming().category is string && incoming().category.size() >= 2 && incoming().category.size() <= 60 &&
+        incoming().subject is string && incoming().subject.size() >= 3 && incoming().subject.size() <= 160 &&
+        incoming().message is string && incoming().message.size() >= 5 && incoming().message.size() <= 2000 &&
+        incoming().status == 'Open' &&
+        (!('userId' in incoming()) || incoming().userId == '' || (isSignedIn() && incoming().userId == request.auth.uid));
+
+      allow update: if isAdmin() &&
+        isValidId(ticketId) &&
+        isValidTicketStatus(incoming().status);
+
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: supportMessages (Threaded ticket conversation messages)
+    // ------------------------------------------------------------------
+    match /supportMessages/{messageId} {
+      allow get: if isValidId(messageId);
+      allow list: if isAdmin() || isValidId(existing().ticketId);
+
+      allow create: if isValidId(messageId) &&
+        isValidId(incoming().ticketId) &&
+        incoming().senderName is string && incoming().senderName.size() >= 1 && incoming().senderName.size() <= 100 &&
+        incoming().message is string && incoming().message.size() >= 1 && incoming().message.size() <= 2000 &&
+        (
+          incoming().senderRole == 'customer' ||
+          (incoming().senderRole == 'admin' && isAdmin())
+        );
+
+      allow update, delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: inquiries (Contact form submissions — Admin read/manage)
+    // ------------------------------------------------------------------
+    match /inquiries/{inquiryId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isValidId(inquiryId) &&
+        incoming().customerName is string && incoming().customerName.size() >= 2 && incoming().customerName.size() <= 100 &&
+        incoming().contactInfo is string && incoming().contactInfo.size() >= 5 && incoming().contactInfo.size() <= 120 &&
+        incoming().message is string && incoming().message.size() >= 5 && incoming().message.size() <= 1500 &&
+        incoming().status == 'New';
+
+      allow update, delete: if isAdmin() && isValidId(inquiryId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: banners (Homepage hero & promotional banners)
+    // ------------------------------------------------------------------
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create, update: if isAdmin() &&
+        isValidId(bannerId) &&
+        incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 120 &&
+        incoming().active is bool;
+
+      allow delete: if isAdmin() && isValidId(bannerId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: websiteSettings & settings (Public read store config; Admin write)
+    // ------------------------------------------------------------------
+    match /websiteSettings/{settingId} {
+      allow get: if settingId in ['main', 'store'];
       allow list: if false;
+      allow create, update: if isAdmin() && settingId in ['main', 'store'];
+      allow delete: if false;
+    }
 
-      allow create: if isVerifiedUser() &&
-        settingId == 'store' &&
-        isValidStoreSettings(incoming()) &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
-
-      allow update: if isVerifiedUser() &&
-        settingId == 'store' &&
-        isValidStoreSettings(incoming()) &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'storeName',
-          'heroHeadline',
-          'heroSubtitle',
-          'supportEmail',
-          'whatsappNumber',
-          'announcementText',
-          'showAnnouncement',
-          'acceptingOrders',
-          'updatedAt'
-        ]) &&
-        isAdmin();
-
+    match /settings/{settingId} {
+      allow get: if settingId in ['main', 'store'];
+      allow list: if false;
+      allow create, update: if isAdmin() && settingId in ['main', 'store'];
       allow delete: if false;
     }
 
     // ------------------------------------------------------------------
-    // Collection: admins (Read-self only; no client privilege escalation)
+    // Collection: adminLogs (Immutable admin audit trail)
     // ------------------------------------------------------------------
-    match /admins/{adminUid} {
-      allow get: if isVerifiedUser() && isValidId(adminUid) && request.auth.uid == adminUid;
-      allow list, create, update, delete: if false;
+    match /adminLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(logId) &&
+        incoming().action is string && incoming().action.size() >= 2 && incoming().action.size() <= 120 &&
+        incoming().actorEmail is string && incoming().actorEmail.size() >= 5 && incoming().actorEmail.size() <= 120;
+      allow update, delete: if false;
     }
   }
 }

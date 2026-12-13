@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>/</loc><priority>1.0</priority></url>
+  <url><loc>/about</loc><priority>0.8</priority></url>
+  <url><loc>/products</loc><priority>0.95</priority></url>
+  <url><loc>/services</loc><priority>0.9</priority></url>
+  <url><loc>/website-development</loc><priority>0.9</priority></url>
+  <url><loc>/demo-websites</loc><priority>0.95</priority></url>
+  <url><loc>/faceless-videos</loc><priority>0.85</priority></url>
+  <url><loc>/ugc-ads</loc><priority>0.85</priority></url>
+  <url><loc>/gaming-equipment</loc><priority>0.9</priority></url>
+  <url><loc>/gaming-ids</loc><priority>0.85</priority></url>
+  <url><loc>/logo-branding</loc><priority>0.85</priority></url>
+  <url><loc>/graphics-design</loc><priority>0.85</priority></url>
+  <url><loc>/plugins-tools</loc><priority>0.85</priority></url>
+  <url><loc>/gaming-accessories</loc><priority>0.85</priority></url>
+  <url><loc>/gaming-tournaments</loc><priority>0.85</priority></url>
+  <url><loc>/contact</loc><priority>0.8</priority></url>
+  <url><loc>/support</loc><priority>0.85</priority></url>
+  <url><loc>/faq</loc><priority>0.8</priority></url>
+  <url><loc>/privacy-policy</loc><priority>0.5</priority></url>
+  <url><loc>/terms</loc><priority>0.5</priority></url>
+  <url><loc>/refund-policy</loc><priority>0.5</priority></url>
+  <url><loc>/shipping-policy</loc><priority>0.5</priority></url>
+</urlset>

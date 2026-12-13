@@ -1,380 +1,563 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
-
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { Check, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { AdminPortal } from './components/AdminPortal';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminLoginGate } from './components/admin/AdminLoginGate';
+import { AdminShell } from './components/admin/AdminShell';
 import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
-import { CatalogAttachmentModal } from './components/CatalogAttachmentModal';
-import { CatalogSection, SortOption } from './components/CatalogSection';
-import { DemoWebsitesSection } from './components/DemoWebsitesSection';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { Footer } from './components/Footer';
-import { HeroSection } from './components/HeroSection';
-import { ActivePage, Navbar } from './components/Navbar';
-import { PaymentAndInquirySection } from './components/PaymentAndInquirySection';
 import { ProductDetailModal } from './components/ProductDetailModal';
-import { DEFAULT_CATALOG } from './data/defaultCatalog';
+import {
+  AllProductsPage,
+  AllServicesPage,
+  CategoryPage,
+} from './components/storefront/CatalogPages';
+import { CustomerAccountPage } from './components/storefront/CustomerAccountPage';
+import { DemoWebsitesPage } from './components/storefront/DemoWebsitesPage';
+import { FloatingWhatsApp } from './components/storefront/FloatingWhatsApp';
+import { HomePage } from './components/storefront/HomePage';
+import {
+  AboutPage,
+  ContactPage,
+  FaqPage,
+  PolicyPage,
+} from './components/storefront/InfoAndPolicyPages';
+import { StoreFooter } from './components/storefront/StoreFooter';
+import { StoreHeader } from './components/storefront/StoreHeader';
+import { SupportCenterPage } from './components/storefront/SupportCenterPage';
+import {
+  DEFAULT_BANNERS,
+  DEFAULT_CATALOG,
+  DEFAULT_CATEGORIES,
+  DEFAULT_DEMO_WEBSITES,
+  DEFAULT_REVIEWS,
+  DEFAULT_SERVICES,
+} from './data/defaultCatalog';
 import {
   auth,
+  ensureUserProfile,
+  fetchActiveBanners,
+  fetchActiveCategories,
+  fetchActiveCoupons,
+  fetchActiveDemoWebsites,
   fetchActiveProducts,
+  fetchActiveServices,
+  fetchApprovedReviews,
   fetchEnabledPaymentMethods,
   fetchStoreSettings,
+  saveUserProfile,
+  verifyAdminAccess,
 } from './lib/firebase';
+import { applyRouteSeo } from './lib/seo';
 import {
   CartItem,
+  CouponItem,
   DEFAULT_STORE_SETTINGS,
+  DemoWebsiteItem,
   PaymentMethod,
-  ProductVariant,
-  RivoCategory,
+  PromoBanner,
+  ReviewItem,
+  RivoCategoryItem,
   RivoProduct,
+  RivoService,
   StoreSettings,
+  UserProfile,
 } from './types/rivo';
 
-const CART_STORAGE_KEY = 'rivo_cart_v1';
+const CART_STORAGE_KEY = 'rivo_cart_v2';
+const WISHLIST_STORAGE_KEY = 'rivo_wishlist_v2';
 
-function loadSavedCart(): CartItem[] {
+function readStoredJson<T>(key: string, fallback: T): T {
   try {
-    const raw = window.localStorage.getItem(CART_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as CartItem[]) : [];
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
-    return [];
+    return fallback;
   }
 }
 
-function RivoAppContent() {
-  const [activePage, setActivePage] = useState<ActivePage>('storefront');
-  const [products, setProducts] = useState<RivoProduct[]>(DEFAULT_CATALOG);
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
-  const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
-  const [loadingCatalog, setLoadingCatalog] = useState(true);
+export function App() {
+  const [locationUrl, setLocationUrl] = useState(
+    () => `${window.location.pathname}${window.location.search}`
+  );
 
-  const [activeCategory, setActiveCategory] = useState<RivoCategory | 'All'>('All');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<SortOption>('featured');
-
-  const [selectedProduct, setSelectedProduct] = useState<RivoProduct | null>(null);
-  const [cartItems, setCartItems] = useState<CartItem[]>(loadSavedCart);
-  const [cartOpen, setCartOpen] = useState(false);
-  const [attachmentOpen, setAttachmentOpen] = useState(false);
-  const [inquiryPrefill, setInquiryPrefill] = useState<string | undefined>(undefined);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const [user, setUser] = useState<User | null>(null);
+  // Auth & Role State
+  const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [checkingAdmin, setCheckingAdmin] = useState(false);
+  const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
-  // Sync Firebase Auth state
+  // Storefront Live Data (backed by Firestore with resilient defaults for first-time boot)
+  const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+  const [categories, setCategories] = useState<RivoCategoryItem[]>(DEFAULT_CATEGORIES);
+  const [products, setProducts] = useState<RivoProduct[]>(DEFAULT_CATALOG);
+  const [services, setServices] = useState<RivoService[]>(DEFAULT_SERVICES);
+  const [demos, setDemos] = useState<DemoWebsiteItem[]>(DEFAULT_DEMO_WEBSITES);
+  const [banners, setBanners] = useState<PromoBanner[]>(DEFAULT_BANNERS);
+  const [reviews, setReviews] = useState<ReviewItem[]>(DEFAULT_REVIEWS);
+  const [coupons, setCoupons] = useState<CouponItem[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([
+    {
+      id: 'default-upi',
+      name: 'UPI / GPay / PhonePe / Paytm',
+      type: 'upi',
+      upiId: 'rivo@upi',
+      accountName: 'RIVO Digital Studio',
+      accountNumber: '',
+      ifscCode: '',
+      bankName: '',
+      paymentLink: '',
+      qrImageUrl: '',
+      instructions:
+        'Pay via any Indian UPI app and paste your 12-digit UTR number in checkout for manual verification.',
+      enabled: true,
+    },
+    {
+      id: 'default-cod',
+      name: 'Cash on Delivery (Gaming Gear)',
+      type: 'cod',
+      upiId: '',
+      accountName: '',
+      accountNumber: '',
+      ifscCode: '',
+      bankName: '',
+      paymentLink: '',
+      qrImageUrl: '',
+      instructions: 'Available on physical gaming hardware orders shipped across India.',
+      enabled: true,
+    },
+  ]);
+
+  // Interactive E-Commerce State
+  const [cart, setCart] = useState<CartItem[]>(() => readStoredJson<CartItem[]>(CART_STORAGE_KEY, []));
+  const [wishlistIds, setWishlistIds] = useState<string[]>(() =>
+    readStoredJson<string[]>(WISHLIST_STORAGE_KEY, [])
+  );
+  const [cartOpen, setCartOpen] = useState(false);
+  const [activeProduct, setActiveProduct] = useState<RivoProduct | null>(null);
+
+  const parsedLocation = useMemo(() => {
+    const url = new URL(locationUrl, window.location.origin);
+    const pathname = url.pathname === '/' ? '/' : url.pathname.replace(/\/+$/, '');
+    return { pathname, searchParams: url.searchParams };
+  }, [locationUrl]);
+
+  const isAdminRoute =
+    parsedLocation.pathname === '/admin' || parsedLocation.pathname.startsWith('/admin/');
+
+  const navigate = useCallback((target: string) => {
+    const normalized = target.startsWith('/') ? target : `/${target}`;
+    window.history.pushState({}, '', normalized);
+    setLocationUrl(normalized);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setAuthReady(true);
-    });
-    return unsub;
+    const onPop = () => {
+      setLocationUrl(`${window.location.pathname}${window.location.search}`);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const loadStoreCatalog = useCallback(async () => {
-    setLoadingCatalog(true);
-    try {
-      const cloudProducts = await fetchActiveProducts();
-      if (cloudProducts.length > 0) {
-        setProducts(cloudProducts);
-      } else {
-        setProducts(DEFAULT_CATALOG);
-      }
-    } catch (err) {
-      console.error('Falling back to default Rivo catalog:', err);
-      setProducts(DEFAULT_CATALOG);
-    } finally {
-      setLoadingCatalog(false);
-    }
-  }, []);
-
-  const loadEnabledPayments = useCallback(async () => {
-    try {
-      const enabled = await fetchEnabledPaymentMethods();
-      setPaymentMethods(enabled);
-    } catch (err) {
-      console.error('Could not fetch payment methods:', err);
-    }
-  }, []);
-
-  const loadSettings = useCallback(async () => {
-    try {
-      const settings = await fetchStoreSettings();
-      setStoreSettings(settings);
-    } catch (err) {
-      console.error('Using default store settings:', err);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadStoreCatalog();
-    void loadEnabledPayments();
-    void loadSettings();
-  }, [loadStoreCatalog, loadEnabledPayments, loadSettings]);
-
-  // Persist shopping cart in localStorage
+  // Persist cart & wishlist locally
   useEffect(() => {
     try {
-      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
     } catch {
-      // Ignore storage quota errors
+      // ignore storage errors
     }
-  }, [cartItems]);
+  }, [cart]);
 
-  const showToast = (message: string) => {
-    setToastMessage(message);
-    window.setTimeout(() => {
-      setToastMessage((prev) => (prev === message ? null : prev));
-    }, 2600);
-  };
+  useEffect(() => {
+    try {
+      localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlistIds));
+    } catch {
+      // ignore storage errors
+    }
+  }, [wishlistIds]);
 
-  const handleAddToCart = (product: RivoProduct, variant?: ProductVariant) => {
-    const chosenVariant =
-      variant ??
-      (product.variants && product.variants.length > 0
-        ? product.variants[0]
-        : { label: 'Standard', priceDeltaInr: 0 });
-    const unitPriceInr = product.priceInr + (chosenVariant.priceDeltaInr || 0);
-    const key = `${product.id}__${chosenVariant.label}`;
+  // Firebase Auth listener + Admin check + Customer profile sync
+  const refreshAdminAccess = useCallback(async (u: User | null) => {
+    if (!u) {
+      setIsAuthorizedAdmin(false);
+      return;
+    }
+    setCheckingAdmin(true);
+    try {
+      const ok = await verifyAdminAccess(u);
+      setIsAuthorizedAdmin(ok);
+    } finally {
+      setCheckingAdmin(false);
+    }
+  }, []);
 
-    setCartItems((prev) => {
-      const existing = prev.find((item) => item.key === key);
-      if (existing) {
-        return prev.map((item) =>
-          item.key === key ? { ...item, quantity: Math.min(50, item.quantity + 1) } : item
-        );
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (u) => {
+      setAuthUser(u);
+      setAuthReady(true);
+      await refreshAdminAccess(u);
+      if (u) {
+        const prof = await ensureUserProfile(u);
+        setUserProfile(prof);
+        if (prof.wishlist && prof.wishlist.length > 0) {
+          setWishlistIds((prev) => Array.from(new Set([...prev, ...prof.wishlist])));
+        }
+      } else {
+        setUserProfile(null);
       }
+    });
+    return () => unsub();
+  }, [refreshAdminAccess]);
+
+  // Load Storefront data from Firestore
+  const loadStorefront = useCallback(async () => {
+    const [st, cats, prods, srvs, dm, bns, revs, cpns, pays] = await Promise.allSettled([
+      fetchStoreSettings(),
+      fetchActiveCategories(),
+      fetchActiveProducts(),
+      fetchActiveServices(),
+      fetchActiveDemoWebsites(),
+      fetchActiveBanners(),
+      fetchApprovedReviews(),
+      fetchActiveCoupons(),
+      fetchEnabledPaymentMethods(),
+    ]);
+
+    if (st.status === 'fulfilled') setSettings(st.value);
+    if (cats.status === 'fulfilled' && cats.value.length > 0) setCategories(cats.value);
+    if (prods.status === 'fulfilled' && prods.value.length > 0) setProducts(prods.value);
+    if (srvs.status === 'fulfilled' && srvs.value.length > 0) setServices(srvs.value);
+    if (dm.status === 'fulfilled' && dm.value.length > 0) setDemos(dm.value);
+    if (bns.status === 'fulfilled' && bns.value.length > 0) setBanners(bns.value);
+    if (revs.status === 'fulfilled' && revs.value.length > 0) setReviews(revs.value);
+    if (cpns.status === 'fulfilled') setCoupons(cpns.value);
+    if (pays.status === 'fulfilled' && pays.value.length > 0) setPaymentMethods(pays.value);
+  }, []);
+
+  useEffect(() => {
+    void loadStorefront();
+  }, [loadStorefront]);
+
+  // Dynamic SEO metadata update on every route transition
+  const matchedCategory = useMemo(() => {
+    const clean = parsedLocation.pathname.replace(/^\/category\//, '/').slice(1);
+    return categories.find((c) => c.slug === clean) || null;
+  }, [categories, parsedLocation.pathname]);
+
+  useEffect(() => {
+    if (matchedCategory && parsedLocation.pathname !== '/demo-websites') {
+      applyRouteSeo(parsedLocation.pathname, matchedCategory.name, matchedCategory.description);
+    } else {
+      applyRouteSeo(parsedLocation.pathname);
+    }
+  }, [parsedLocation.pathname, matchedCategory]);
+
+  // Cart & Wishlist Handlers
+  const addToCart = useCallback(
+    (product: RivoProduct, variantLabel: string, unitPriceInr: number) => {
+      const key = `${product.id}__${variantLabel}`;
+      setCart((prev) => {
+        const idx = prev.findIndex((i) => i.key === key);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], quantity: Math.min(50, next[idx].quantity + 1) };
+          return next;
+        }
+        return [
+          ...prev,
+          {
+            key,
+            productId: product.id,
+            title: product.title,
+            category: product.category,
+            itemType: product.itemType,
+            variantLabel,
+            unitPriceInr,
+            regularPriceInr: product.regularPriceInr,
+            quantity: 1,
+            imageUrl: product.imageUrl,
+            visualKey: product.visualKey,
+            deliveryEstimate: product.deliveryEstimate,
+          },
+        ];
+      });
+      setCartOpen(true);
+    },
+    []
+  );
+
+  const quickAddProduct = useCallback(
+    (product: RivoProduct) => {
+      const firstVariant = product.variants[0] || { label: 'Standard', priceDeltaInr: 0 };
+      addToCart(product, firstVariant.label, product.priceInr + firstVariant.priceDeltaInr);
+    },
+    [addToCart]
+  );
+
+  const buyDemoNow = useCallback((demo: DemoWebsiteItem) => {
+    const key = `demo-${demo.id}__launch`;
+    setCart((prev) => {
+      const exists = prev.find((i) => i.key === key);
+      if (exists) return prev;
       return [
         ...prev,
         {
           key,
-          productId: product.id,
-          title: product.title,
-          category: product.category,
-          itemType: product.itemType,
-          variantLabel: chosenVariant.label,
-          unitPriceInr,
+          productId: demo.id,
+          title: `${demo.title} (Demo Website)`,
+          category: 'Demo Websites',
+          itemType: 'service',
+          variantLabel: `${demo.niche} · Ready-to-Launch`,
+          unitPriceInr: demo.startingPriceInr,
+          regularPriceInr: demo.startingPriceInr,
           quantity: 1,
-          imageUrl: product.imageUrl,
-          visualKey: product.visualKey,
-          deliveryEstimate: product.deliveryEstimate,
+          imageUrl: demo.imageUrl,
+          visualKey: '',
+          deliveryEstimate: demo.deliveryDays,
         },
       ];
     });
+    setCartOpen(true);
+  }, []);
 
-    showToast(`Added ${product.title} to cart`);
-  };
+  const toggleWishlist = useCallback(
+    (productId: string) => {
+      setWishlistIds((prev) => {
+        const next = prev.includes(productId)
+          ? prev.filter((id) => id !== productId)
+          : [...prev, productId];
+        if (userProfile) {
+          void saveUserProfile({ ...userProfile, wishlist: next });
+        }
+        return next;
+      });
+    },
+    [userProfile]
+  );
 
-  const handleUpdateQuantity = (key: string, delta: number) => {
-    setCartItems((prev) =>
+  const updateCartQty = useCallback((key: string, delta: number) => {
+    setCart((prev) =>
       prev
         .map((item) =>
-          item.key === key ? { ...item, quantity: Math.min(50, item.quantity + delta) } : item
+          item.key === key ? { ...item, quantity: Math.max(0, item.quantity + delta) } : item
         )
         .filter((item) => item.quantity > 0)
     );
-  };
+  }, []);
 
-  const handleRemoveItem = (key: string) => {
-    setCartItems((prev) => prev.filter((item) => item.key !== key));
-  };
+  const removeCartItem = useCallback((key: string) => {
+    setCart((prev) => prev.filter((item) => item.key !== key));
+  }, []);
 
-  const handleClearCart = () => {
-    setCartItems([]);
-  };
+  // =========================================================================
+  // COMPLETELY SEPARATE PRIVATE ADMIN CONSOLE (`/admin`)
+  // =========================================================================
+  if (isAdminRoute) {
+    if (!authReady || checkingAdmin || !authUser || !isAuthorizedAdmin) {
+      return (
+        <AdminLoginGate
+          user={authUser}
+          authReady={authReady}
+          checkingAccess={checkingAdmin}
+          isAuthorizedAdmin={isAuthorizedAdmin}
+          onRefreshAccess={() => refreshAdminAccess(auth.currentUser)}
+          onGoToStorefront={() => navigate('/')}
+        />
+      );
+    }
 
-  const scrollToElement = (id: string) => {
-    window.requestAnimationFrame(() => {
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  };
+    return (
+      <AdminShell
+        user={authUser}
+        settings={settings}
+        onSettingsUpdated={setSettings}
+        onGoToStorefront={() => {
+          void loadStorefront();
+          navigate('/');
+        }}
+      />
+    );
+  }
 
-  const handleNavigateCategory = (category: RivoCategory | 'All') => {
-    setActivePage('storefront');
-    setActiveCategory(category);
-    scrollToElement('catalog');
-  };
+  // =========================================================================
+  // CUSTOMER-FACING DARK MIDNIGHT-NAVY RIVO STOREFRONT (22+ PAGES)
+  // =========================================================================
+  const path = parsedLocation.pathname;
+  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  const handleNavigateDemos = () => {
-    setActivePage('storefront');
-    scrollToElement('demos');
+  const renderPage = () => {
+    if (path === '/') {
+      return (
+        <HomePage
+          settings={settings}
+          categories={categories}
+          products={products}
+          demos={demos}
+          banners={banners}
+          reviews={reviews}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={toggleWishlist}
+          onNavigate={navigate}
+          onSelectProduct={setActiveProduct}
+          onQuickAddProduct={quickAddProduct}
+          onBuyDemo={buyDemoNow}
+        />
+      );
+    }
+    if (path === '/about') {
+      return <AboutPage settings={settings} onNavigate={navigate} />;
+    }
+    if (path === '/products') {
+      return (
+        <AllProductsPage
+          products={products}
+          categories={categories}
+          initialSearch={parsedLocation.searchParams.get('q') || ''}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={toggleWishlist}
+          onSelectProduct={setActiveProduct}
+          onQuickAddProduct={quickAddProduct}
+          onNavigate={navigate}
+        />
+      );
+    }
+    if (path === '/services') {
+      return (
+        <AllServicesPage
+          services={services}
+          products={products}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={toggleWishlist}
+          onSelectProduct={setActiveProduct}
+          onQuickAddProduct={quickAddProduct}
+          onNavigate={navigate}
+        />
+      );
+    }
+    if (path === '/demo-websites') {
+      return (
+        <DemoWebsitesPage demos={demos} onBuyDemo={buyDemoNow} onNavigate={navigate} />
+      );
+    }
+    if (path === '/contact') {
+      return <ContactPage settings={settings} />;
+    }
+    if (path === '/support') {
+      return (
+        <SupportCenterPage
+          settings={settings}
+          userProfile={userProfile}
+          initialTicketCode={parsedLocation.searchParams.get('ticket') || ''}
+        />
+      );
+    }
+    if (path === '/faq') {
+      return <FaqPage onNavigate={navigate} />;
+    }
+    if (path === '/privacy-policy') {
+      return <PolicyPage type="privacy" settings={settings} />;
+    }
+    if (path === '/terms') {
+      return <PolicyPage type="terms" settings={settings} />;
+    }
+    if (path === '/refund-policy') {
+      return <PolicyPage type="refund" settings={settings} />;
+    }
+    if (path === '/shipping-policy') {
+      return <PolicyPage type="shipping" settings={settings} />;
+    }
+    if (path === '/account') {
+      return (
+        <CustomerAccountPage
+          user={authUser}
+          profile={userProfile}
+          products={products}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={toggleWishlist}
+          onQuickAddProduct={quickAddProduct}
+          onProfileSaved={setUserProfile}
+          onNavigate={navigate}
+        />
+      );
+    }
+    if (matchedCategory) {
+      return (
+        <CategoryPage
+          category={matchedCategory}
+          allCategories={categories}
+          products={products}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={toggleWishlist}
+          onSelectProduct={setActiveProduct}
+          onQuickAddProduct={quickAddProduct}
+          onNavigate={navigate}
+        />
+      );
+    }
+    // Fallback to Home so any shared link resolves gracefully
+    return (
+      <HomePage
+        settings={settings}
+        categories={categories}
+        products={products}
+        demos={demos}
+        banners={banners}
+        reviews={reviews}
+        wishlistIds={wishlistIds}
+        onToggleWishlist={toggleWishlist}
+        onNavigate={navigate}
+        onSelectProduct={setActiveProduct}
+        onQuickAddProduct={quickAddProduct}
+        onBuyDemo={buyDemoNow}
+      />
+    );
   };
-
-  const handleNavigatePayments = () => {
-    setActivePage('storefront');
-    scrollToElement('payments');
-  };
-
-  const handleOrderSimilarWebsite = (demoTitle: string) => {
-    setInquiryPrefill(demoTitle);
-    setActivePage('storefront');
-    scrollToElement('inquiry');
-  };
-
-  const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-slate-900">
-      {/* Slim optional owner-controlled announcement bar */}
-      {activePage === 'storefront' &&
-        storeSettings.showAnnouncement &&
-        storeSettings.announcementText &&
-        !bannerDismissed && (
-          <div className="bg-slate-950 text-white text-xs px-4 py-2 flex items-center justify-center gap-3">
-            <span className="truncate">{storeSettings.announcementText}</span>
-            <button
-              type="button"
-              onClick={() => setBannerDismissed(true)}
-              aria-label="Dismiss announcement"
-              className="text-slate-400 hover:text-white shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
-      <Navbar
-        storeName={storeSettings.storeName}
-        activePage={activePage}
-        cartCount={totalCartCount}
-        onNavigateHome={() => {
-          setActivePage('storefront');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onNavigateCategory={handleNavigateCategory}
-        onNavigateDemos={handleNavigateDemos}
-        onNavigatePayments={handleNavigatePayments}
-        onNavigateAdmin={() => {
-          setActivePage('admin');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+    <div className="flex min-h-screen flex-col bg-[#070D19] text-slate-100">
+      <StoreHeader
+        currentPath={path}
+        onNavigate={navigate}
+        settings={settings}
+        categories={categories}
+        products={products}
+        demos={demos}
+        cartCount={cartCount}
+        wishlistCount={wishlistIds.length}
+        customerName={userProfile?.displayName || authUser?.displayName}
         onOpenCart={() => setCartOpen(true)}
+        onSelectProduct={setActiveProduct}
       />
 
-      <main className="flex-1">
-        {activePage === 'storefront' ? (
-          <>
-            <HeroSection
-              storeSettings={storeSettings}
-              onExploreCatalog={() => scrollToElement('catalog')}
-              onExploreDemos={handleNavigateDemos}
-              onSelectCategory={(cat) => handleNavigateCategory(cat)}
-              onOpenAttachment={() => setAttachmentOpen(true)}
-            />
-            <CatalogSection
-              products={products}
-              loading={loadingCatalog}
-              activeCategory={activeCategory}
-              searchQuery={searchQuery}
-              sortBy={sortBy}
-              onCategoryChange={setActiveCategory}
-              onSearchChange={setSearchQuery}
-              onSortChange={setSortBy}
-              onSelectProduct={setSelectedProduct}
-              onQuickAdd={(product) => handleAddToCart(product)}
-              onOpenAttachment={() => setAttachmentOpen(true)}
-            />
-            <DemoWebsitesSection onOrderSimilarWebsite={handleOrderSimilarWebsite} />
-            <PaymentAndInquirySection
-              paymentMethods={paymentMethods}
-              storeSettings={storeSettings}
-              prefilledSubject={inquiryPrefill}
-              onOpenCart={() => setCartOpen(true)}
-            />
-          </>
-        ) : (
-          <AdminPortal
-            user={user}
-            authReady={authReady}
-            storeSettings={storeSettings}
-            onCatalogMutated={() => {
-              void loadStoreCatalog();
-            }}
-            onPaymentsMutated={() => {
-              void loadEnabledPayments();
-            }}
-            onSettingsMutated={(next) => {
-              setStoreSettings(next);
-              setBannerDismissed(false);
-            }}
-            onOpenAttachment={() => setAttachmentOpen(true)}
-          />
-        )}
-      </main>
+      <main className="flex-1">{renderPage()}</main>
 
-      {activePage === 'storefront' && (
-        <Footer
-          storeSettings={storeSettings}
-          onSelectCategory={(cat) => handleNavigateCategory(cat)}
-          onNavigateAdmin={() => {
-            setActivePage('admin');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenAttachment={() => setAttachmentOpen(true)}
-        />
-      )}
+      <StoreFooter settings={settings} onNavigate={navigate} />
+
+      <FloatingWhatsApp settings={settings} />
 
       <ProductDetailModal
-        product={selectedProduct}
-        onClose={() => setSelectedProduct(null)}
-        onAddToCart={(product, variant) => handleAddToCart(product, variant)}
-      />
-
-      <CatalogAttachmentModal
-        open={attachmentOpen}
-        products={products}
-        supportEmail={storeSettings.supportEmail}
-        onClose={() => setAttachmentOpen(false)}
-        onSelectCategory={(cat) => handleNavigateCategory(cat)}
+        product={activeProduct}
+        reviews={reviews}
+        isWishlisted={activeProduct ? wishlistIds.includes(activeProduct.id) : false}
+        onToggleWishlist={toggleWishlist}
+        onClose={() => setActiveProduct(null)}
+        onAddToCart={addToCart}
       />
 
       <CartCheckoutDrawer
         open={cartOpen}
-        items={cartItems}
+        items={cart}
         paymentMethods={paymentMethods}
-        storeSettings={storeSettings}
+        coupons={coupons}
+        settings={settings}
+        userProfile={userProfile}
         onClose={() => setCartOpen(false)}
-        onUpdateQuantity={handleUpdateQuantity}
-        onRemoveItem={handleRemoveItem}
-        onClearCart={handleClearCart}
+        onUpdateQty={updateCartQty}
+        onRemoveItem={removeCartItem}
+        onClearCart={() => setCart([])}
+        onNavigate={navigate}
       />
-
-      {/* Quiet Add-to-Cart Toast */}
-      {toastMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-xl bg-slate-950 text-white text-sm font-medium shadow-lg"
-        >
-          <Check className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
-          <span>{toastMessage}</span>
-          <button
-            type="button"
-            onClick={() => {
-              setToastMessage(null);
-              setCartOpen(true);
-            }}
-            className="ml-1 text-xs font-semibold text-sky-300 hover:text-sky-200 underline underline-offset-2"
-          >
-            View Cart
-          </button>
-        </div>
-      )}
     </div>
   );
 }
 
-export default function App() {
-  return (
-    <ErrorBoundary>
-      <RivoAppContent />
-    </ErrorBoundary>
-  );
-}
+export default App;

@@ -1,52 +1,126 @@
-export type RivoCategory =
-  | 'Websites'
-  | 'IDs'
-  | 'UGC Ads'
-  | 'Faceless Videos'
-  | 'Plugins'
-  | 'Logos'
-  | 'Gaming Equipment'
-  | 'Prompts';
-
-export const RIVO_CATEGORIES: RivoCategory[] = [
-  'Websites',
-  'IDs',
-  'UGC Ads',
-  'Faceless Videos',
-  'Plugins',
-  'Logos',
-  'Gaming Equipment',
-  'Prompts',
-];
-
-export type ItemType = 'digital' | 'physical';
+export type ItemType = 'digital' | 'physical' | 'service';
 
 export type OrderStatus =
   | 'Pending'
-  | 'In Progress'
-  | 'Completed'
+  | 'Confirmed'
+  | 'Processing'
   | 'Shipped'
+  | 'Delivered'
   | 'Cancelled';
 
 export const ORDER_STATUSES: OrderStatus[] = [
   'Pending',
-  'In Progress',
-  'Completed',
+  'Confirmed',
+  'Processing',
   'Shipped',
+  'Delivered',
   'Cancelled',
 ];
 
-export type PaymentMethodType = 'upi' | 'bank' | 'link' | 'cod' | 'custom';
+export type PaymentMethodType = 'upi' | 'bank' | 'link' | 'cod' | 'razorpay' | 'custom';
 export type OrderPaymentType = PaymentMethodType | 'manual';
 
-export type PaymentStatus = 'Unpaid' | 'Verification Pending' | 'Paid' | 'Refunded';
+export type PaymentStatus =
+  | 'Unpaid'
+  | 'Verification Pending'
+  | 'Paid'
+  | 'Rejected'
+  | 'Refunded';
 
 export const PAYMENT_STATUSES: PaymentStatus[] = [
   'Unpaid',
   'Verification Pending',
   'Paid',
+  'Rejected',
   'Refunded',
 ];
+
+export type TicketStatus = 'Open' | 'In Progress' | 'Resolved' | 'Closed';
+export const TICKET_STATUSES: TicketStatus[] = ['Open', 'In Progress', 'Resolved', 'Closed'];
+
+export type InquiryStatus = 'New' | 'Replied' | 'Archived';
+export const INQUIRY_STATUSES: InquiryStatus[] = ['New', 'Replied', 'Archived'];
+
+export interface RivoCategoryItem {
+  id: string;
+  name: string;
+  slug: string;
+  group: 'digital' | 'service' | 'gaming';
+  tagline: string;
+  description: string;
+  imageUrl: string;
+  highlights: string[];
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface ProductVariant {
+  label: string;
+  priceDeltaInr: number;
+}
+
+export interface ProductSpec {
+  label: string;
+  value: string;
+}
+
+export interface RivoProduct {
+  id: string;
+  title: string;
+  category: string;
+  categorySlug: string;
+  itemType: ItemType;
+  regularPriceInr: number;
+  priceInr: number; // Effective selling price (discounted price if on sale)
+  deliveryEstimate: string;
+  summary: string;
+  deliverables: string[];
+  specifications: ProductSpec[];
+  variants: ProductVariant[];
+  imageUrl: string;
+  galleryImages: string[];
+  visualKey: string;
+  stockCount: number; // Physical inventory; -1 for unlimited digital
+  digitalDeliveryNote: string;
+  rating: number;
+  reviewCount: number;
+  featured: boolean;
+  bestSeller: boolean;
+  active: boolean;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface RivoService {
+  id: string;
+  title: string;
+  categorySlug: string;
+  priceInr: number;
+  turnaround: string;
+  summary: string;
+  deliverables: string[];
+  imageUrl: string;
+  featured: boolean;
+  active: boolean;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface DemoWebsiteItem {
+  id: string;
+  title: string;
+  niche: string;
+  startingPriceInr: number;
+  deliveryDays: string;
+  imageUrl: string;
+  livePreviewUrl?: string;
+  summary: string;
+  highlights: string[];
+  active: boolean;
+  sortOrder?: number;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
 
 export interface PaymentMethod {
   id: string;
@@ -65,60 +139,192 @@ export interface PaymentMethod {
   updatedAtMs?: number;
 }
 
+export interface PaymentTransaction {
+  id: string;
+  orderId: string;
+  orderCode: string;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  amountInr: number;
+  methodName: string;
+  methodType: OrderPaymentType;
+  transactionId: string;
+  status: PaymentStatus;
+  verifiedBy: string;
+  adminNote: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface CouponItem {
+  id: string;
+  code: string;
+  description: string;
+  discountType: 'percent' | 'flat';
+  discountValue: number;
+  minOrderInr: number;
+  active: boolean;
+  usageCount: number;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface ReviewItem {
+  id: string;
+  productId: string;
+  customerName: string;
+  customerRole: string;
+  rating: number;
+  comment: string;
+  approved: boolean;
+  createdAtMs: number;
+}
+
+export interface SupportTicket {
+  id: string;
+  ticketNumber: string;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  category: string;
+  orderCode: string;
+  subject: string;
+  message: string;
+  status: TicketStatus;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface SupportMessage {
+  id: string;
+  ticketId: string;
+  senderRole: 'customer' | 'admin';
+  senderName: string;
+  message: string;
+  createdAtMs: number;
+}
+
+export interface CustomerInquiry {
+  id: string;
+  customerName: string;
+  businessName: string;
+  contactInfo: string;
+  category: string;
+  message: string;
+  status: InquiryStatus;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface PromoBanner {
+  id: string;
+  placement: 'hero' | 'promo-left' | 'promo-right';
+  kicker: string;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  ctaPath: string;
+  imageUrl: string;
+  accent: 'sky' | 'violet';
+  active: boolean;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  state: string;
+  pinCode: string;
+  wishlist: string[];
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface AdminRecord {
+  uid: string;
+  email: string;
+  role: 'superadmin' | 'admin';
+  addedBy: string;
+  createdAtMs: number;
+}
+
+export interface AdminLogEntry {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  actorEmail: string;
+  details: string;
+  createdAtMs: number;
+}
+
 export interface StoreSettings {
   storeName: string;
+  tagline: string;
+  heroKicker: string;
   heroHeadline: string;
+  heroHighlight: string;
   heroSubtitle: string;
+  heroBannerUrl: string;
+  featuredHeading: string;
+  featuredSubheading: string;
+  promoTitle: string;
+  promoDetails: string;
+  showPromo: boolean;
   supportEmail: string;
   whatsappNumber: string;
+  whatsappPrefill: string;
+  businessAddress: string;
+  businessHours: string;
   announcementText: string;
   showAnnouncement: boolean;
   acceptingOrders: boolean;
+  razorpayEnabled: boolean;
+  freeShippingThresholdInr: number;
 }
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: 'RIVO',
-  heroHeadline: 'More than a store for modern creators.',
+  tagline: 'GEAR BEYOND LIMITS · DIGITAL STUDIO',
+  heroKicker: 'Digital Products · Creative Services · Gaming Store',
+  heroHeadline: 'PLAY BOLDER. BUILD LOUDER.',
+  heroHighlight: 'BOLDER.',
   heroSubtitle:
-    'Order conversion-ready websites, gaming IDs, UGC ads, faceless videos, plugins, logos, and tournament-grade gaming gear—all priced transparently in Indian Rupees.',
+    'Premium gaming equipment, verified gaming IDs, custom websites, demo storefronts, UGC ads, faceless videos, logos, and digital plugins — built for creators and gamers across India.',
+  heroBannerUrl: '/src/assets/images/rivo_dark_hero_esports_1797165503183.jpg',
+  featuredHeading: 'Featured Products & Services',
+  featuredSubheading:
+    'Transparent INR pricing with instant digital delivery and insured pan-India shipping.',
+  promoTitle: 'LIMITED TIME OFFER — UP TO 30% OFF CREATOR & GAMING BUNDLES',
+  promoDetails: 'Use code RIVO10 at checkout for an extra 10% off orders above ₹1,500.',
+  showPromo: true,
   supportEmail: 'aaravojha93@gmail.com',
-  whatsappNumber: '',
-  announcementText: 'Free insured pan-India shipping on all Rivo gaming equipment.',
-  showAnnouncement: false,
+  whatsappNumber: '+91 7462883981',
+  whatsappPrefill: 'Hello RIVO Support, I need help regarding your products or services.',
+  businessAddress: 'India · Pan-India Digital Studio & Gaming Fulfillment',
+  businessHours: 'Mon–Sun, 9:00 AM – 10:00 PM IST',
+  announcementText: 'Level Up Your Setup & Brand · Free Pan-India Shipping on Orders Over ₹2,499',
+  showAnnouncement: true,
   acceptingOrders: true,
+  razorpayEnabled: false,
+  freeShippingThresholdInr: 2499,
 };
-
-export interface ProductVariant {
-  label: string;
-  priceDeltaInr: number;
-}
-
-export interface RivoProduct {
-  id: string;
-  title: string;
-  category: RivoCategory;
-  itemType: ItemType;
-  priceInr: number;
-  deliveryEstimate: string;
-  summary: string;
-  deliverables: string[];
-  variants: ProductVariant[];
-  imageUrl: string;
-  visualKey: string;
-  featured: boolean;
-  active: boolean;
-  createdAt?: unknown;
-  updatedAt?: unknown;
-}
 
 export interface CartItem {
   key: string;
   productId: string;
   title: string;
-  category: RivoCategory;
+  category: string;
   itemType: ItemType;
   variantLabel: string;
   unitPriceInr: number;
+  regularPriceInr: number;
   quantity: number;
   imageUrl: string;
   visualKey: string;
@@ -128,7 +334,7 @@ export interface CartItem {
 export interface OrderItemPayload {
   productId: string;
   title: string;
-  category: RivoCategory;
+  category: string;
   itemType: ItemType;
   variantLabel: string;
   unitPriceInr: number;
@@ -151,10 +357,14 @@ export interface ShippingAddress {
 export interface RivoOrder {
   id: string;
   orderCode: string;
+  userId: string;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
   items: OrderItemPayload[];
+  subtotalInr: number;
+  couponCode: string;
+  discountInr: number;
   totalInr: number;
   hasDigitalItems: boolean;
   hasPhysicalItems: boolean;
@@ -165,6 +375,8 @@ export interface RivoOrder {
   paymentReference: string;
   paymentStatus: PaymentStatus;
   status: OrderStatus;
+  trackingCode: string;
+  digitalDeliveryNote: string;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -176,5 +388,10 @@ const inrFormatter = new Intl.NumberFormat('en-IN', {
 });
 
 export function formatInr(amount: number): string {
-  return inrFormatter.format(Math.round(amount));
+  return inrFormatter.format(Math.round(Number(amount) || 0));
+}
+
+export function buildWhatsAppLink(phone: string, message: string): string {
+  const digits = (phone || '+917462883981').replace(/[^0-9]/g, '') || '917462883981';
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }

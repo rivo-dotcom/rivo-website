@@ -10,11 +10,15 @@
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
-    background-color: #ffffff;
-    color: #0f172a;
+    background-color: #070d19;
+    color: #f8fafc;
   }
 
-  h1, h2, h3, h4, .font-display {
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
     font-family: var(--font-display);
   }
 
@@ -25,7 +29,7 @@
   }
 
   *:focus-visible {
-    outline: 2px solid #0284c7;
+    outline: 2px solid #0ea5e9;
     outline-offset: 2px;
   }
 }
@@ -34,8 +38,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

@@ -1,29 +1,26 @@
-# Rivo Firestore Security Specification
+# Rivo Security Specification (Phase 0 TDD)
 
 ## 1. Data Invariants
-1. **Default Deny**: All unspecified Firestore paths are denied for both reads and writes.
-2. **Catalog Integrity (`products/{productId}`)**:
-   - Unauthenticated visitors can only `get` or `list` products where `active == true`.
-   - Only a verified Rivo admin (`email_verified == true` and matching bootstrapped owner email or `admins/{uid}` record) can create, update, delete, or read inactive products.
-   - Product prices must be positive finite numbers (`> 0 && <= 5000000`), strings strictly bounded, arrays bounded (`deliverables <= 10`, `variants <= 6`), and timestamps locked to `request.time` with `createdAt` immutable.
-3. **Order PII Isolation (`orders/{orderId}`)**:
-   - Orders contain customer PII (`customerEmail`, `customerPhone`, `shippingAddress`, `projectBrief`).
-   - `get`, `list`, `update`, and `delete` on `orders` are strictly restricted to verified admins.
-   - Public checkout `create` is allowed only when all required keys are present with zero extra shadow keys, `status == 'Pending'`, `orderCode` matches `^RIVO-[A-Z0-9]{4,10}$`, `items` is non-empty and bounded (`<= 20`), `totalInr > 0`, and timestamps equal `request.time`.
-   - Admin `update` may only modify `status` and `updatedAt` (all customer details, items, totals, briefs, addresses, and `createdAt` remain immutable).
-4. **Admin Escalation Prevention (`admins/{adminUid}`)**:
-   - No client-side creates, updates, deletes, or list queries are permitted on `admins`.
 
-## 2. The "Dirty Dozen" Attack Payloads (All Must Fail with PERMISSION_DENIED)
-1. **Unverified Admin Email Spoof**: Auth token with `email == 'aaravojha93@gmail.com'` and `email_verified == false` attempting to list `orders`.
-2. **Public PII Scrape (List)**: Unauthenticated or non-admin user attempting `list` on `/orders`.
-3. **Public PII Read (Get)**: Unauthenticated or non-admin user attempting `get` on `/orders/order_123`.
-4. **Order Shadow Field Injection**: Public `create` on `/orders/ord_1` including extra ghost field `isPaid: true` or `role: 'admin'`.
-5. **Order Status Shortcutting**: Public `create` on `/orders/ord_2` setting `status: 'Completed'` instead of `'Pending'`.
-6. **Order Timestamp Forgery**: Public `create` on `/orders/ord_3` passing a client-forged `createdAt` timestamp instead of `request.time`.
-7. **Order Path ID Poisoning**: Public `create` on `/orders/bad$id!with*spaces` or a >128 char document ID.
-8. **Order Oversized Payload / Denial of Wallet**: Public `create` with a 5000-char `customerName` or 50 items in `items`.
-9. **Non-Admin Catalog Tampering**: Regular signed-in user attempting `create` or `update` on `/products/prod_1`.
-10. **Public Read of Hidden Product**: Unauthenticated user attempting `get` on an inactive (`active: false`) product.
-11. **Admin Order Immutability Violation**: Admin attempting to modify `totalInr` or `customerEmail` during an order `update`.
-12. **Self-Admin Privilege Escalation**: Signed-in non-admin user attempting `create` on `/admins/{theirUid}` with `{ role: 'admin' }`.
+1. **Strict Admin Isolation**: All sensitive customer PII collections (`orders`, `inquiries`) and all administrative mutations (`products`, `demoWebsites`, `paymentMethods`, `settings/store`) are strictly restricted to verified administrators (`request.auth.token.email_verified == true` matching the store owner OR an allowlisted `admins/{uid}` record). Ordinary authenticated or unauthenticated customers can NEVER read orders, read inquiries, or mutate catalog/settings.
+2. **Public Creation Locks**:
+   - `orders/{orderId}` creation is open to customers placing real orders, strictly schema-validated, and locked to `status == 'Pending'` and `paymentStatus in ['Unpaid', 'Verification Pending']` with server timestamps (`request.time`).
+   - `inquiries/{inquiryId}` creation is open to customers submitting real project inquiries, strictly schema-validated, and locked to `status == 'New'` with server timestamps (`request.time`).
+3. **Public Active Reads Only**: Unauthenticated storefront visitors can only read `products` where `active == true`, `demoWebsites` where `active == true`, `paymentMethods` where `enabled == true`, and `settings/store`.
+4. **Immutable Audit Fields & Strict Key Allowlists**: `createdAt` and `orderCode` cannot be mutated on update. Every document rejects unknown/shadow fields via `keys().hasOnly(...)` and `affectedKeys().hasOnly(...)`.
+5. **No Client Privilege Escalation**: `admins/{adminUid}` allows `get` only for `request.auth.uid == adminUid` and denies `list`, `create`, `update`, and `delete`.
+
+## 2. The "Dirty Dozen" Attack Payloads (Expected: PERMISSION_DENIED)
+
+1. **Ordinary Customer Reads Orders**: Authenticated non-admin calls `getDocs(collection(db, 'orders'))` -> DENIED (`isAdmin()` fails).
+2. **Ordinary Customer Reads Inquiries**: Authenticated non-admin calls `getDocs(collection(db, 'inquiries'))` -> DENIED (`isAdmin()` fails).
+3. **Unverified Email Spoofing**: User with `email == 'aaravojha93@gmail.com'` and `email_verified == false` attempts admin read/write -> DENIED (`isVerifiedUser()` fails).
+4. **Order Payment Status Spoofing**: Customer submits `orders/ord-1` with `paymentStatus: 'Paid'` -> DENIED (`incoming().paymentStatus in ['Unpaid', 'Verification Pending']`).
+5. **Order Status Spoofing**: Customer submits `orders/ord-2` with `status: 'Delivered'` -> DENIED (`incoming().status == 'Pending'`).
+6. **Inquiry Status Spoofing**: Customer submits `inquiries/inq-1` with `status: 'Archived'` -> DENIED (`incoming().status == 'New'`).
+7. **Shadow Field Injection on Inquiry**: Customer submits `inquiries/inq-2` with extra field `isAdmin: true` -> DENIED (`hasOnly`).
+8. **Self-Assigned Admin Escalation**: Non-admin attempts `setDoc(doc(db, 'admins', uid), { email, role: 'admin' })` -> DENIED (`allow create: if false`).
+9. **Path ID Poisoning**: Attacker writes `inquiries/../../../etc` or 200-char ID -> DENIED (`isValidId()`).
+10. **Non-Admin Product Mutation**: Ordinary user attempts to update `products/rivo-website-build` price to `1` -> DENIED (`isAdmin()` fails).
+11. **Non-Admin Demo Website Mutation**: Ordinary user attempts to create `demoWebsites/hack` -> DENIED (`isAdmin()` fails).
+12. **Client Timestamp Forgery**: Attacker creates order/inquiry with backdated client `createdAt` != `request.time` -> DENIED (`incoming().createdAt == request.time`).

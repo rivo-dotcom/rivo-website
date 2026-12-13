@@ -103,6 +103,67 @@
         "updatedAt"
       ]
     },
+    "DemoWebsite": {
+      "title": "DemoWebsite",
+      "description": "A concept website listing and starting INR price showcased in Rivo's Demo Websites section.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "niche": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "startingPriceInr": {
+          "type": "number"
+        },
+        "deliveryDays": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Bounded list (1 to 8 items) of included highlights."
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "niche",
+        "startingPriceInr",
+        "deliveryDays",
+        "imageUrl",
+        "summary",
+        "highlights",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "Order": {
       "title": "Order",
       "description": "Customer order submitted via the Rivo checkout drawer, containing PII restricted strictly to store admins.",
@@ -184,10 +245,13 @@
           "type": "string",
           "enum": [
             "Pending",
-            "In Progress",
-            "Completed",
+            "Confirmed",
+            "Processing",
             "Shipped",
-            "Cancelled"
+            "Delivered",
+            "Cancelled",
+            "In Progress",
+            "Completed"
           ]
         },
         "createdAt": {
@@ -214,6 +278,63 @@
         "paymentMethodType",
         "paymentReference",
         "paymentStatus",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Customer project inquiry or contact message submitted from the storefront. Contains PII restricted strictly to verified Rivo admins.",
+      "type": "object",
+      "properties": {
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "businessName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "contactInfo": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "New",
+            "Replied",
+            "Archived"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "customerName",
+        "businessName",
+        "contactInfo",
+        "category",
+        "message",
         "status",
         "createdAt",
         "updatedAt"
@@ -301,13 +422,17 @@
     },
     "StoreSettings": {
       "title": "StoreSettings",
-      "description": "Global storefront controls managed by the Rivo store owner.",
+      "description": "Global storefront content, homepage banners, promotional offers, and business contact controls managed by verified Rivo admins.",
       "type": "object",
       "properties": {
         "storeName": {
           "type": "string",
           "minLength": 2,
           "maxLength": 60
+        },
+        "heroKicker": {
+          "type": "string",
+          "maxLength": 80
         },
         "heroHeadline": {
           "type": "string",
@@ -319,6 +444,29 @@
           "minLength": 5,
           "maxLength": 320
         },
+        "heroBannerUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "featuredHeading": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "featuredSubheading": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "promoTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "promoDetails": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "showPromo": {
+          "type": "boolean"
+        },
         "supportEmail": {
           "type": "string",
           "maxLength": 120
@@ -326,6 +474,14 @@
         "whatsappNumber": {
           "type": "string",
           "maxLength": 30
+        },
+        "businessAddress": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "businessHours": {
+          "type": "string",
+          "maxLength": 80
         },
         "announcementText": {
           "type": "string",
@@ -384,11 +540,23 @@
       },
       "description": "Publicly readable active catalog items; admin-only create, update, delete, and inactive listing."
     },
+    "/demoWebsites/{demoId}": {
+      "schema": {
+        "$ref": "#/entities/DemoWebsite"
+      },
+      "description": "Publicly readable active demo website concepts; admin-only create, update, delete, and inactive listing."
+    },
     "/orders/{orderId}": {
       "schema": {
         "$ref": "#/entities/Order"
       },
       "description": "Customer orders with PII and payment info; schema-validated public creation locked to Pending/Unpaid or Verification Pending, admin-only reads and updates."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": {
+        "$ref": "#/entities/Inquiry"
+      },
+      "description": "Customer project inquiries and contact messages containing PII; schema-validated public creation locked to status New, strictly admin-only reads, updates, and deletes."
     },
     "/paymentMethods/{methodId}": {
       "schema": {

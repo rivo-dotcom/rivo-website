@@ -1,0 +1,629 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  CreditCard,
+  Heart,
+  LifeBuoy,
+  LogOut,
+  Package,
+  ShoppingCart,
+  Trash2,
+  User as UserIcon,
+} from 'lucide-react';
+import { User } from 'firebase/auth';
+import {
+  fetchCustomerOrders,
+  fetchCustomerPayments,
+  fetchCustomerTickets,
+  registerCustomerWithEmail,
+  saveUserProfile,
+  sendAdminResetPassword,
+  signInWithEmail,
+  signInWithGoogle,
+  signOutUser,
+} from '../../lib/firebase';
+import {
+  formatInr,
+  PaymentTransaction,
+  RivoOrder,
+  RivoProduct,
+  SupportTicket,
+  UserProfile,
+} from '../../types/rivo';
+
+interface CustomerAccountPageProps {
+  user: User | null;
+  profile: UserProfile | null;
+  products: RivoProduct[];
+  wishlistIds: string[];
+  onToggleWishlist: (productId: string) => void;
+  onQuickAddProduct: (product: RivoProduct) => void;
+  onProfileSaved: (updated: UserProfile) => void;
+  onNavigate: (path: string) => void;
+}
+
+const ORDER_STEPS = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
+
+export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
+  user,
+  profile,
+  products,
+  wishlistIds,
+  onToggleWishlist,
+  onQuickAddProduct,
+  onProfileSaved,
+  onNavigate,
+}) => {
+  const [authMode, setAuthMode] = useState<'login' | 'register' | 'reset'>('login');
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authInfo, setAuthInfo] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const [tab, setTab] = useState<'orders' | 'payments' | 'wishlist' | 'tickets' | 'profile'>('orders');
+  const [orders, setOrders] = useState<RivoOrder[]>([]);
+  const [payments, setPayments] = useState<PaymentTransaction[]>([]);
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [loadingData, setLoadingData] = useState(false);
+
+  const [editProfile, setEditProfile] = useState<UserProfile>({
+    uid: '',
+    displayName: '',
+    email: '',
+    phone: '',
+    address: '',
+    city: '',
+    state: '',
+    pinCode: '',
+    wishlist: [],
+  });
+  const [profileSavedMsg, setProfileSavedMsg] = useState('');
+
+  useEffect(() => {
+    if (profile) setEditProfile(profile);
+  }, [profile]);
+
+  useEffect(() => {
+    if (!user) {
+      setOrders([]);
+      setPayments([]);
+      setTickets([]);
+      return;
+    }
+    setLoadingData(true);
+    Promise.all([
+      fetchCustomerOrders(user.uid),
+      fetchCustomerPayments(user.uid),
+      fetchCustomerTickets(user.uid),
+    ])
+      .then(([ord, pay, tkt]) => {
+        setOrders(ord);
+        setPayments(pay);
+        setTickets(tkt);
+      })
+      .finally(() => setLoadingData(false));
+  }, [user]);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthInfo('');
+    setAuthBusy(true);
+    try {
+      if (authMode === 'register') {
+        if (authPassword.length < 6) {
+          setAuthError('Password must be at least 6 characters.');
+          return;
+        }
+        await registerCustomerWithEmail(authName, authEmail, authPassword);
+      } else if (authMode === 'login') {
+        await signInWithEmail(authEmail, authPassword);
+      } else {
+        await sendAdminResetPassword(authEmail);
+        setAuthInfo('Password reset link sent to your email address.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Authentication failed.';
+      setAuthError(msg.replace('Firebase: ', ''));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+      setAuthError(msg.replace('Firebase: ', ''));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const next: UserProfile = { ...editProfile, uid: user.uid, wishlist: wishlistIds };
+    await saveUserProfile(next);
+    onProfileSaved(next);
+    setProfileSavedMsg('Profile updated.');
+    setTimeout(() => setProfileSavedMsg(''), 2500);
+  };
+
+  const wishlistProducts = products.filter((p) => wishlistIds.includes(p.id));
+
+  // Unauthenticated Customer Login / Register View
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
+        <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-6 sm:p-8">
+          <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">
+            RIVO Customer Portal
+          </p>
+          <h1 className="mt-1.5 font-display text-2xl font-extrabold text-white">
+            {authMode === 'login' && 'Sign in to your account'}
+            {authMode === 'register' && 'Create a RIVO account'}
+            {authMode === 'reset' && 'Reset your password'}
+          </h1>
+          <p className="mt-1.5 text-xs text-slate-400">
+            Track orders, view payment status, download digital deliverables, and manage your wishlist.
+          </p>
+
+          {authError && (
+            <div className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+              {authError}
+            </div>
+          )}
+          {authInfo && (
+            <div className="mt-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+              {authInfo}
+            </div>
+          )}
+
+          <form onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
+            {authMode === 'register' && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-300">Full Name</label>
+                <input
+                  required
+                  value={authName}
+                  onChange={(e) => setAuthName(e.target.value)}
+                  placeholder="Your full name"
+                  className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-300">Email</label>
+              <input
+                required
+                type="email"
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+              />
+            </div>
+
+            {authMode !== 'reset' && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-300">Password</label>
+                <input
+                  required
+                  type="password"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                />
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={authBusy}
+              className="h-11 w-full rounded-lg bg-sky-500 text-sm font-bold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-60"
+            >
+              {authBusy
+                ? 'Please wait...'
+                : authMode === 'login'
+                  ? 'Sign In'
+                  : authMode === 'register'
+                    ? 'Create Account'
+                    : 'Send Reset Link'}
+            </button>
+          </form>
+
+          {authMode !== 'reset' && (
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={handleGoogleSignIn}
+              className="mt-3 h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] text-xs font-bold text-white transition-colors hover:border-sky-400"
+            >
+              Continue with Google
+            </button>
+          )}
+
+          <div className="mt-5 flex items-center justify-between border-t border-slate-800 pt-4 text-xs text-slate-400">
+            {authMode === 'login' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('register')}
+                  className="font-semibold text-sky-400 hover:underline"
+                >
+                  Create an account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode('reset')}
+                  className="hover:text-white"
+                >
+                  Forgot password?
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthMode('login')}
+                className="font-semibold text-sky-400 hover:underline"
+              >
+                ← Back to Sign In
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+      {/* Header */}
+      <div className="flex flex-col items-start justify-between gap-4 border-b border-slate-800 pb-6 sm:flex-row sm:items-center">
+        <div>
+          <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">My Account</p>
+          <h1 className="mt-1 font-display text-3xl font-extrabold text-white">
+            Welcome, {profile?.displayName || user.displayName || 'RIVO Member'}
+          </h1>
+          <p className="mt-1 text-xs text-slate-400">{user.email}</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => signOutUser()}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0E172A] px-4 py-2 text-xs font-semibold text-slate-200 hover:border-rose-400 hover:text-rose-300"
+        >
+          <LogOut className="h-4 w-4" />
+          Sign Out
+        </button>
+      </div>
+
+      {/* Tabs */}
+      <div className="mt-6 flex flex-wrap gap-2">
+        {(
+          [
+            ['orders', `My Orders (${orders.length})`, Package],
+            ['payments', `Payments (${payments.length})`, CreditCard],
+            ['wishlist', `Wishlist (${wishlistProducts.length})`, Heart],
+            ['tickets', `Support Tickets (${tickets.length})`, LifeBuoy],
+            ['profile', 'Profile & Address', UserIcon],
+          ] as const
+        ).map(([key, label, Icon]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-bold transition-colors ${
+              tab === key
+                ? 'border-sky-400 bg-sky-500/15 text-sky-300'
+                : 'border-slate-800 bg-[#0E172A] text-slate-300 hover:border-slate-600'
+            }`}
+          >
+            <Icon className="h-4 w-4" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Content */}
+      <div className="mt-6">
+        {tab === 'orders' && (
+          <div className="space-y-4">
+            {loadingData ? (
+              <p className="text-sm text-slate-400">Loading your orders...</p>
+            ) : orders.length === 0 ? (
+              <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-10 text-center">
+                <Package className="mx-auto h-9 w-9 text-slate-500" />
+                <p className="mt-3 font-display text-lg font-bold text-white">No orders yet</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Orders placed while signed in appear here with live tracking and digital downloads.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/products')}
+                  className="mt-4 rounded-lg bg-sky-500 px-5 py-2.5 text-xs font-bold text-slate-950"
+                >
+                  Browse Store
+                </button>
+              </div>
+            ) : (
+              orders.map((ord) => {
+                const activeIdx = Math.max(0, ORDER_STEPS.indexOf(ord.status));
+                return (
+                  <div
+                    key={ord.id}
+                    className="rounded-2xl border border-slate-800 bg-[#0E172A] p-5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                      <div>
+                        <p className="font-mono text-sm font-bold text-sky-400">{ord.orderCode}</p>
+                        <p className="text-xs text-slate-400">
+                          {new Date(ord.createdAtMs).toLocaleDateString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-4 text-xs">
+                        <span>
+                          Payment:{' '}
+                          <strong className="text-amber-400">{ord.paymentStatus}</strong>
+                        </span>
+                        <span className="font-display text-lg font-extrabold text-white tabular-nums">
+                          {formatInr(ord.totalInr)}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Progress Steps */}
+                    {ord.status !== 'Cancelled' && (
+                      <div className="mt-4 grid grid-cols-5 gap-2 text-center text-[11px]">
+                        {ORDER_STEPS.map((st, idx) => (
+                          <div key={st}>
+                            <div
+                              className={`h-1.5 rounded-full ${
+                                idx <= activeIdx ? 'bg-sky-400' : 'bg-slate-800'
+                              }`}
+                            />
+                            <p
+                              className={`mt-1.5 font-semibold ${
+                                idx <= activeIdx ? 'text-white' : 'text-slate-500'
+                              }`}
+                            >
+                              {st}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Line Items */}
+                    <div className="mt-4 space-y-1.5 text-xs text-slate-300">
+                      {ord.items.map((it, i) => (
+                        <div key={i} className="flex justify-between">
+                          <span>
+                            {it.title} ({it.variantLabel}) × {it.quantity}
+                          </span>
+                          <span className="font-mono tabular-nums">
+                            {formatInr(it.unitPriceInr * it.quantity)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {(ord.trackingCode || ord.digitalDeliveryNote) && (
+                      <div className="mt-4 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-200 space-y-1">
+                        {ord.trackingCode && (
+                          <p>
+                            Courier Tracking: <strong className="font-mono">{ord.trackingCode}</strong>
+                          </p>
+                        )}
+                        {ord.digitalDeliveryNote && <p>Delivery Note: {ord.digitalDeliveryNote}</p>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {tab === 'payments' && (
+          <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0E172A]">
+            {payments.length === 0 ? (
+              <p className="p-8 text-center text-sm text-slate-400">No payment records yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-800 bg-[#070D19] text-slate-400 uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Order</th>
+                      <th className="px-4 py-3">Method</th>
+                      <th className="px-4 py-3">UTR / Ref</th>
+                      <th className="px-4 py-3">Amount</th>
+                      <th className="px-4 py-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800">
+                    {payments.map((p) => (
+                      <tr key={p.id}>
+                        <td className="px-4 py-3 font-mono font-bold text-sky-400">
+                          {p.orderCode}
+                        </td>
+                        <td className="px-4 py-3 text-slate-200">{p.methodName}</td>
+                        <td className="px-4 py-3 font-mono text-slate-400">
+                          {p.transactionId || '—'}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold text-white tabular-nums">
+                          {formatInr(p.amountInr)}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-amber-400">{p.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === 'wishlist' && (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {wishlistProducts.length === 0 ? (
+              <div className="col-span-full rounded-2xl border border-slate-800 bg-[#0E172A] p-10 text-center text-sm text-slate-400">
+                Your wishlist is empty. Tap the heart icon on any product to save it here.
+              </div>
+            ) : (
+              wishlistProducts.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex flex-col rounded-xl border border-slate-800 bg-[#0E172A] p-4"
+                >
+                  <img
+                    src={p.imageUrl}
+                    alt={p.title}
+                    referrerPolicy="no-referrer"
+                    className="aspect-[16/10] w-full rounded-lg object-cover bg-slate-950"
+                  />
+                  <h3 className="mt-3 font-display text-sm font-bold text-white">{p.title}</h3>
+                  <p className="mt-1 font-mono text-sm font-bold text-sky-400 tabular-nums">
+                    {formatInr(p.priceInr)}
+                  </p>
+                  <div className="mt-4 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onQuickAddProduct(p)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-500 py-2 text-xs font-bold text-slate-950"
+                    >
+                      <ShoppingCart className="h-3.5 w-3.5" /> Add to Cart
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleWishlist(p.id)}
+                      aria-label="Remove from wishlist"
+                      className="rounded-lg border border-slate-700 px-3 text-slate-400 hover:text-rose-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {tab === 'tickets' && (
+          <div className="space-y-3">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => onNavigate('/support')}
+                className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
+              >
+                + Open New Support Ticket
+              </button>
+            </div>
+            {tickets.length === 0 ? (
+              <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-8 text-center text-sm text-slate-400">
+                No support tickets submitted under this account yet.
+              </div>
+            ) : (
+              tickets.map((t) => (
+                <div
+                  key={t.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#0E172A] p-4"
+                >
+                  <div>
+                    <p className="font-mono text-xs font-bold text-sky-400">{t.ticketNumber}</p>
+                    <p className="font-display text-sm font-bold text-white">{t.subject}</p>
+                    <p className="text-xs text-slate-400">{t.category}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-bold text-amber-400">{t.status}</span>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/support?ticket=${t.ticketNumber}`)}
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-white hover:border-sky-400"
+                    >
+                      Open Thread →
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {tab === 'profile' && (
+          <form
+            onSubmit={handleSaveProfile}
+            className="max-w-2xl space-y-4 rounded-2xl border border-slate-800 bg-[#0E172A] p-6"
+          >
+            <h2 className="font-display text-lg font-bold text-white">Profile &amp; Saved Address</h2>
+            {profileSavedMsg && (
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+                <CheckCircle2 className="h-4 w-4" />
+                {profileSavedMsg}
+              </div>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <input
+                value={editProfile.displayName}
+                onChange={(e) => setEditProfile({ ...editProfile, displayName: e.target.value })}
+                placeholder="Display Name"
+                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+              />
+              <input
+                value={editProfile.phone}
+                onChange={(e) => setEditProfile({ ...editProfile, phone: e.target.value })}
+                placeholder="Phone / WhatsApp"
+                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+              />
+            </div>
+            <input
+              value={editProfile.address}
+              onChange={(e) => setEditProfile({ ...editProfile, address: e.target.value })}
+              placeholder="Street Address"
+              className="h-10 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+            />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <input
+                value={editProfile.city}
+                onChange={(e) => setEditProfile({ ...editProfile, city: e.target.value })}
+                placeholder="City"
+                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+              />
+              <input
+                value={editProfile.state}
+                onChange={(e) => setEditProfile({ ...editProfile, state: e.target.value })}
+                placeholder="State"
+                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+              />
+              <input
+                value={editProfile.pinCode}
+                onChange={(e) => setEditProfile({ ...editProfile, pinCode: e.target.value })}
+                placeholder="PIN Code"
+                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+              />
+            </div>
+            <button
+              type="submit"
+              className="rounded-lg bg-sky-500 px-6 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+            >
+              Save Profile Changes
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
