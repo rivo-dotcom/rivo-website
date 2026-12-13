@@ -371,30 +371,10 @@ function RivoAppContent() {
   );
 }
 
-const HOSTING_PAUSED = true;
-
-function OfflineNotice() {
-  return (
-    <main className="min-h-screen bg-white text-slate-900 flex items-center justify-center px-6">
-      <div className="max-w-md w-full text-center py-12 px-8 rounded-2xl border border-slate-200 bg-slate-50/60">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          RIVO
-        </p>
-        <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-slate-950">
-          Website Offline
-        </h1>
-        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-          Hosting for this storefront is currently paused by the owner.
-        </p>
-      </div>
-    </main>
-  );
-}
-
 export default function App() {
   return (
     <ErrorBoundary>
-      {HOSTING_PAUSED ? <OfflineNotice /> : <RivoAppContent />}
+      <RivoAppContent />
     </ErrorBoundary>
   );
 }
