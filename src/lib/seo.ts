@@ -18,6 +18,11 @@ const ROUTE_META_MAP: Record<string, { title: string; description: string }> = {
     description:
       'Learn about RIVO — India’s digital products store, creative studio, and competitive gaming equipment marketplace.',
   },
+  '/categories': {
+    title: 'All Categories — RIVO Digital & Gaming Store',
+    description:
+      'Browse all RIVO categories including gaming equipment, gaming IDs, demo websites, website development, UGC ads, faceless videos, logos, and plugins.',
+  },
   '/products': {
     title: 'All Products — RIVO Store',
     description:

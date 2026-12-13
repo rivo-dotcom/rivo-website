@@ -8,6 +8,7 @@ import { ProductDetailModal } from './components/ProductDetailModal';
 import {
   AllProductsPage,
   AllServicesPage,
+  CategoriesDirectoryPage,
   CategoryPage,
 } from './components/storefront/CatalogPages';
 import { CustomerAccountPage } from './components/storefront/CustomerAccountPage';
@@ -45,6 +46,7 @@ import {
   fetchStoreSettings,
   saveUserProfile,
   signOutUser,
+  subscribeStorefrontLive,
   verifyAdminAccess,
 } from './lib/firebase';
 import {
@@ -245,11 +247,18 @@ export function App() {
 
   useEffect(() => {
     void loadStorefront();
-    const onLocalDbChange = () => {
-      void loadStorefront();
-    };
-    window.addEventListener('rivo:local-db-change', onLocalDbChange);
-    return () => window.removeEventListener('rivo:local-db-change', onLocalDbChange);
+    const unsubLive = subscribeStorefrontLive({
+      onSettings: setSettings,
+      onCategories: setCategories,
+      onProducts: setProducts,
+      onServices: setServices,
+      onDemos: setDemos,
+      onBanners: setBanners,
+      onReviews: setReviews,
+      onCoupons: setCoupons,
+      onPaymentMethods: setPaymentMethods,
+    });
+    return () => unsubLive();
   }, [loadStorefront]);
 
   // Dynamic SEO metadata update on every route transition
@@ -430,6 +439,15 @@ export function App() {
     }
     if (path === '/about') {
       return <AboutPage settings={settings} onNavigate={navigate} />;
+    }
+    if (path === '/categories') {
+      return (
+        <CategoriesDirectoryPage
+          categories={categories}
+          products={products}
+          onNavigate={navigate}
+        />
+      );
     }
     if (path === '/products') {
       return (

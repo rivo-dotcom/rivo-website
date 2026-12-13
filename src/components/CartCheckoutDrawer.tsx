@@ -143,6 +143,11 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
     e.preventDefault();
     setErrorMsg('');
 
+    if (!settings.acceptingOrders) {
+      setErrorMsg('New orders are temporarily paused by the store owner. Please contact us on WhatsApp.');
+      return;
+    }
+
     if (customerName.trim().length < 2) {
       setErrorMsg('Please enter your full name.');
       return;
@@ -630,7 +635,25 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
               </div>
             </div>
 
-            {step === 'cart' ? (
+            {!settings.acceptingOrders ? (
+              <div className="mt-4 space-y-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-center">
+                <p className="text-xs font-semibold text-amber-200">
+                  New online orders are temporarily paused by the store owner.
+                </p>
+                <a
+                  href={buildWhatsAppLink(
+                    settings.whatsappNumber,
+                    `Hello RIVO, I would like to inquire about ordering (${items.map((i) => i.title).join(', ')}).`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Inquire on WhatsApp ({settings.whatsappNumber})
+                </a>
+              </div>
+            ) : step === 'cart' ? (
               <button
                 type="button"
                 onClick={() => setStep('checkout')}

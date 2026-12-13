@@ -810,6 +810,22 @@ export async function saveAdminCategory(
   return id;
 }
 
+export async function toggleAdminCategoryActive(id: string, active: boolean): Promise<void> {
+  const existing = readLocalCollection<RivoCategoryItem>('categories').find((c) => c.id === id);
+  if (existing) {
+    upsertLocalItem('categories', { ...existing, active });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'categories', id), { active, updatedAt: serverTimestamp() });
+  }, `categories/${id}`);
+  await logAdminAction(
+    'Toggle Category Availability',
+    'categories',
+    id,
+    active ? 'Live / Available' : 'Hidden / Unavailable'
+  );
+}
+
 export async function deleteAdminCategory(id: string): Promise<void> {
   removeLocalItem('categories', id);
   await tryFirestoreWrite(async () => {
@@ -999,7 +1015,12 @@ export async function saveAdminProduct(input: SaveProductInput, isExisting: bool
     imageUrl: primaryImg,
     galleryImages: gallery,
     visualKey: clampString(input.visualKey, 40),
-    stockCount: input.itemType === 'physical' ? Math.max(0, Math.round(Number(input.stockCount) || 0)) : -1,
+    stockCount:
+      Number(input.stockCount) === 0
+        ? 0
+        : input.itemType === 'physical'
+          ? Math.max(0, Math.round(Number(input.stockCount) || 0))
+          : -1,
     digitalDeliveryNote: clampString(input.digitalDeliveryNote || '', 300),
     rating: existingLocal?.rating ?? 4.9,
     reviewCount: existingLocal?.reviewCount ?? 0,
@@ -1066,6 +1087,67 @@ export async function toggleAdminProductActive(productId: string, active: boolea
     await updateDoc(doc(db, 'products', productId), { active, updatedAt: serverTimestamp() });
   }, `products/${productId}`);
   await logAdminAction('Toggle Product Status', 'products', productId, `Active: ${active}`);
+}
+
+export async function quickUpdateProductControls(
+  productId: string,
+  patch: {
+    priceInr?: number;
+    regularPriceInr?: number;
+    stockCount?: number;
+    active?: boolean;
+    featured?: boolean;
+    bestSeller?: boolean;
+  }
+): Promise<void> {
+  const existing = readLocalCollection<RivoProduct>('products').find((p) => p.id === productId);
+  const updates: Record<string, unknown> = {};
+
+  if (typeof patch.priceInr === 'number') {
+    const cleanPrice = Math.max(1, Math.min(5000000, Math.round(patch.priceInr)));
+    updates.priceInr = cleanPrice;
+    const reg =
+      typeof patch.regularPriceInr === 'number'
+        ? Math.max(cleanPrice, Math.min(6000000, Math.round(patch.regularPriceInr)))
+        : Math.max(cleanPrice, existing?.regularPriceInr ?? cleanPrice);
+    updates.regularPriceInr = reg;
+  } else if (typeof patch.regularPriceInr === 'number') {
+    const minPrice = existing?.priceInr ?? 1;
+    updates.regularPriceInr = Math.max(
+      minPrice,
+      Math.min(6000000, Math.round(patch.regularPriceInr))
+    );
+  }
+  if (typeof patch.stockCount === 'number') {
+    updates.stockCount = Math.max(-1, Math.round(patch.stockCount));
+  }
+  if (typeof patch.active === 'boolean') updates.active = patch.active;
+  if (typeof patch.featured === 'boolean') updates.featured = patch.featured;
+  if (typeof patch.bestSeller === 'boolean') updates.bestSeller = patch.bestSeller;
+
+  if (existing) {
+    upsertLocalItem('products', {
+      ...existing,
+      ...(updates as Partial<RivoProduct>),
+      updatedAtMs: Date.now(),
+    });
+  }
+
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'products', productId), {
+      ...updates,
+      updatedAt: serverTimestamp(),
+    });
+  }, `products/${productId}`);
+
+  await logAdminAction(
+    'Quick Update Product',
+    'products',
+    productId,
+    Object.entries(updates)
+      .map(([k, v]) => `${k}=${String(v)}`)
+      .join(', ')
+  );
 }
 
 export async function deleteAdminProduct(productId: string): Promise<void> {
@@ -1211,6 +1293,37 @@ export async function saveAdminService(
     `${localItem.title} · ₹${localItem.priceInr}`
   );
   return id;
+}
+
+export async function toggleAdminServiceActive(serviceId: string, active: boolean): Promise<void> {
+  const existing = readLocalCollection<RivoService>('services').find((s) => s.id === serviceId);
+  if (existing) {
+    upsertLocalItem('services', { ...existing, active, updatedAtMs: Date.now() });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'services', serviceId), { active, updatedAt: serverTimestamp() });
+  }, `services/${serviceId}`);
+  await logAdminAction(
+    'Toggle Service Availability',
+    'services',
+    serviceId,
+    active ? 'Available' : 'Unavailable'
+  );
+}
+
+export async function quickUpdateServicePrice(serviceId: string, priceInr: number): Promise<void> {
+  const cleanPrice = Math.max(1, Math.min(5000000, Math.round(priceInr)));
+  const existing = readLocalCollection<RivoService>('services').find((s) => s.id === serviceId);
+  if (existing) {
+    upsertLocalItem('services', { ...existing, priceInr: cleanPrice, updatedAtMs: Date.now() });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'services', serviceId), {
+      priceInr: cleanPrice,
+      updatedAt: serverTimestamp(),
+    });
+  }, `services/${serviceId}`);
+  await logAdminAction('Update Service Price', 'services', serviceId, `₹${cleanPrice}`);
 }
 
 export async function deleteAdminService(id: string): Promise<void> {
@@ -1395,6 +1508,28 @@ export async function toggleAdminDemoWebsiteActive(demoId: string, active: boole
     await updateDoc(doc(db, 'demoWebsites', demoId), { active, updatedAt: serverTimestamp() });
   }, `demoWebsites/${demoId}`);
   await logAdminAction('Toggle Demo Status', 'demoWebsites', demoId, `Active: ${active}`);
+}
+
+export async function quickUpdateDemoPrice(
+  demoId: string,
+  startingPriceInr: number
+): Promise<void> {
+  const cleanPrice = Math.max(1, Math.min(5000000, Math.round(startingPriceInr)));
+  const existing = readLocalCollection<DemoWebsiteItem>('demoWebsites').find((d) => d.id === demoId);
+  if (existing) {
+    upsertLocalItem('demoWebsites', {
+      ...existing,
+      startingPriceInr: cleanPrice,
+      updatedAtMs: Date.now(),
+    });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'demoWebsites', demoId), {
+      startingPriceInr: cleanPrice,
+      updatedAt: serverTimestamp(),
+    });
+  }, `demoWebsites/${demoId}`);
+  await logAdminAction('Update Demo Price', 'demoWebsites', demoId, `₹${cleanPrice}`);
 }
 
 export async function deleteAdminDemoWebsite(demoId: string): Promise<void> {
@@ -2749,3 +2884,258 @@ export async function deleteAdminInquiry(inquiryId: string): Promise<void> {
   }, `inquiries/${inquiryId}`);
   await logAdminAction('Delete Inquiry', 'inquiries', inquiryId, `Deleted inquiry ${inquiryId}`);
 }
+
+export async function updateAdminOrderDetails(
+  orderId: string,
+  patch: {
+    customerName?: string;
+    customerPhone?: string;
+    customerEmail?: string;
+    totalInr?: number;
+  }
+): Promise<void> {
+  const existing = readLocalCollection<RivoOrder>('orders').find((o) => o.id === orderId);
+  const cleanUpdates: Partial<RivoOrder> = {};
+  if (typeof patch.customerName === 'string' && patch.customerName.trim()) {
+    cleanUpdates.customerName = clampString(patch.customerName, 100);
+  }
+  if (typeof patch.customerPhone === 'string' && patch.customerPhone.trim()) {
+    cleanUpdates.customerPhone = clampString(patch.customerPhone, 30);
+  }
+  if (typeof patch.customerEmail === 'string' && patch.customerEmail.trim()) {
+    cleanUpdates.customerEmail = clampString(patch.customerEmail, 120);
+  }
+  if (typeof patch.totalInr === 'number' && Number.isFinite(patch.totalInr)) {
+    cleanUpdates.totalInr = Math.max(1, Math.min(10000000, Math.round(patch.totalInr)));
+  }
+  if (existing) {
+    upsertLocalItem('orders', { ...existing, ...cleanUpdates, updatedAtMs: Date.now() });
+  }
+  await tryFirestoreWrite(async () => {
+    await updateDoc(doc(db, 'orders', orderId), {
+      ...cleanUpdates,
+      updatedAt: serverTimestamp(),
+    });
+  }, `orders/${orderId}`);
+  await logAdminAction('Update Order Details', 'orders', orderId, JSON.stringify(cleanUpdates));
+}
+
+export interface StorefrontLiveHandlers {
+  onSettings: (settings: StoreSettings) => void;
+  onCategories: (categories: RivoCategoryItem[]) => void;
+  onProducts: (products: RivoProduct[]) => void;
+  onServices: (services: RivoService[]) => void;
+  onDemos: (demos: DemoWebsiteItem[]) => void;
+  onBanners: (banners: PromoBanner[]) => void;
+  onReviews: (reviews: ReviewItem[]) => void;
+  onCoupons: (coupons: CouponItem[]) => void;
+  onPaymentMethods: (methods: PaymentMethod[]) => void;
+}
+
+export function subscribeStorefrontLive(handlers: StorefrontLiveHandlers): () => void {
+  const emitLocalAll = () => {
+    handlers.onSettings(readLocalSettings());
+    const cats = readLocalCollection<RivoCategoryItem>('categories')
+      .filter((c) => c.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    if (cats.length > 0) handlers.onCategories(cats);
+    const prods = readLocalCollection<RivoProduct>('products').filter((p) => p.active);
+    if (prods.length > 0) handlers.onProducts(prods);
+    const srvs = readLocalCollection<RivoService>('services').filter((s) => s.active);
+    if (srvs.length > 0) handlers.onServices(srvs);
+    const dms = readLocalCollection<DemoWebsiteItem>('demoWebsites')
+      .filter((d) => d.active)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    if (dms.length > 0) handlers.onDemos(dms);
+    const bns = readLocalCollection<PromoBanner>('banners').filter((b) => b.active);
+    if (bns.length > 0) handlers.onBanners(bns);
+    const revs = readLocalCollection<ReviewItem>('reviews').filter((r) => r.approved);
+    if (revs.length > 0) handlers.onReviews(revs);
+    handlers.onCoupons(readLocalCollection<CouponItem>('coupons').filter((c) => c.active));
+    const pays = readLocalCollection<PaymentMethod>('paymentMethods').filter((m) => m.enabled);
+    if (pays.length > 0) handlers.onPaymentMethods(pays);
+  };
+
+  const onLocalOrStorage = () => emitLocalAll();
+  window.addEventListener('rivo:local-db-change', onLocalOrStorage);
+  window.addEventListener('storage', onLocalOrStorage);
+
+  if (shouldUseLocalOnly()) {
+    emitLocalAll();
+    return () => {
+      window.removeEventListener('rivo:local-db-change', onLocalOrStorage);
+      window.removeEventListener('storage', onLocalOrStorage);
+    };
+  }
+
+  const unsubs: (() => void)[] = [];
+  const handleErr = (err: unknown) => {
+    if (isOfflineOrTransientError(err)) {
+      reportFirebaseStatus('offline');
+    }
+    emitLocalAll();
+  };
+
+  // 1. Live Store Settings
+  unsubs.push(
+    onSnapshot(
+      doc(db, 'settings', 'store'),
+      (snap) => {
+        reportFirebaseStatus('online');
+        if (!snap.exists()) {
+          handlers.onSettings(readLocalSettings());
+          return;
+        }
+        const d = snap.data();
+        const loaded: StoreSettings = {
+          storeName: String(d.storeName || DEFAULT_STORE_SETTINGS.storeName),
+          tagline: String(d.tagline || DEFAULT_STORE_SETTINGS.tagline),
+          heroKicker: String(d.heroKicker ?? DEFAULT_STORE_SETTINGS.heroKicker),
+          heroHeadline: String(d.heroHeadline || DEFAULT_STORE_SETTINGS.heroHeadline),
+          heroHighlight: String(d.heroHighlight || DEFAULT_STORE_SETTINGS.heroHighlight),
+          heroSubtitle: String(d.heroSubtitle || DEFAULT_STORE_SETTINGS.heroSubtitle),
+          heroBannerUrl: String(d.heroBannerUrl || DEFAULT_STORE_SETTINGS.heroBannerUrl),
+          featuredHeading: String(d.featuredHeading ?? DEFAULT_STORE_SETTINGS.featuredHeading),
+          featuredSubheading: String(
+            d.featuredSubheading ?? DEFAULT_STORE_SETTINGS.featuredSubheading
+          ),
+          promoTitle: String(d.promoTitle ?? DEFAULT_STORE_SETTINGS.promoTitle),
+          promoDetails: String(d.promoDetails ?? DEFAULT_STORE_SETTINGS.promoDetails),
+          showPromo: d.showPromo !== false,
+          supportEmail: String(d.supportEmail || DEFAULT_STORE_SETTINGS.supportEmail),
+          whatsappNumber: String(d.whatsappNumber || DEFAULT_STORE_SETTINGS.whatsappNumber),
+          whatsappPrefill: String(d.whatsappPrefill || DEFAULT_STORE_SETTINGS.whatsappPrefill),
+          businessAddress: String(d.businessAddress ?? DEFAULT_STORE_SETTINGS.businessAddress),
+          businessHours: String(d.businessHours ?? DEFAULT_STORE_SETTINGS.businessHours),
+          announcementText: String(d.announcementText ?? DEFAULT_STORE_SETTINGS.announcementText),
+          showAnnouncement: d.showAnnouncement !== false,
+          acceptingOrders: d.acceptingOrders !== false,
+          razorpayEnabled: Boolean(d.razorpayEnabled),
+          freeShippingThresholdInr: Number(d.freeShippingThresholdInr ?? 2499),
+        };
+        writeLocalSettings(loaded);
+        handlers.onSettings(loaded);
+      },
+      handleErr
+    )
+  );
+
+  // 2. Live Active Products
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'products'), where('active', '==', true), limit(150)),
+      (snap) => {
+        reportFirebaseStatus('online');
+        const mapped = snap.docs.map((d) => mapProductDoc(d.id, d.data()));
+        if (mapped.length > 0) {
+          handlers.onProducts(mapped);
+        } else {
+          const local = readLocalCollection<RivoProduct>('products').filter((p) => p.active);
+          if (local.length > 0) handlers.onProducts(local);
+        }
+      },
+      handleErr
+    )
+  );
+
+  // 3. Live Active Categories
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'categories'), where('active', '==', true), limit(80)),
+      (snap) => {
+        const mapped = snap.docs
+          .map((d) => mapCategoryDoc(d.id, d.data()))
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+        if (mapped.length > 0) {
+          handlers.onCategories(mapped);
+        } else {
+          const local = readLocalCollection<RivoCategoryItem>('categories')
+            .filter((c) => c.active)
+            .sort((a, b) => a.sortOrder - b.sortOrder);
+          if (local.length > 0) handlers.onCategories(local);
+        }
+      },
+      handleErr
+    )
+  );
+
+  // 4. Live Active Services
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'services'), where('active', '==', true), limit(60)),
+      (snap) => {
+        const mapped = snap.docs.map((d) => mapServiceDoc(d.id, d.data()));
+        if (mapped.length > 0) handlers.onServices(mapped);
+      },
+      handleErr
+    )
+  );
+
+  // 5. Live Active Demo Websites
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'demoWebsites'), where('active', '==', true), limit(60)),
+      (snap) => {
+        const mapped = snap.docs
+          .map((d) => mapDemoDoc(d.id, d.data()))
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        if (mapped.length > 0) handlers.onDemos(mapped);
+      },
+      handleErr
+    )
+  );
+
+  // 6. Live Active Banners
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'banners'), where('active', '==', true), limit(20)),
+      (snap) => {
+        const mapped = snap.docs.map((d) => mapBannerDoc(d.id, d.data()));
+        if (mapped.length > 0) handlers.onBanners(mapped);
+      },
+      handleErr
+    )
+  );
+
+  // 7. Live Approved Reviews
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'reviews'), where('approved', '==', true), limit(60)),
+      (snap) => {
+        const mapped = snap.docs.map((d) => mapReviewDoc(d.id, d.data()));
+        if (mapped.length > 0) handlers.onReviews(mapped);
+      },
+      handleErr
+    )
+  );
+
+  // 8. Live Active Coupons
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'coupons'), where('active', '==', true), limit(40)),
+      (snap) => {
+        handlers.onCoupons(snap.docs.map((d) => mapCouponDoc(d.id, d.data())));
+      },
+      handleErr
+    )
+  );
+
+  // 9. Live Enabled Payment Methods
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'paymentMethods'), where('enabled', '==', true), limit(20)),
+      (snap) => {
+        const mapped = snap.docs.map((d) => mapPaymentMethodDoc(d.id, d.data()));
+        if (mapped.length > 0) handlers.onPaymentMethods(mapped);
+      },
+      handleErr
+    )
+  );
+
+  return () => {
+    window.removeEventListener('rivo:local-db-change', onLocalOrStorage);
+    window.removeEventListener('storage', onLocalOrStorage);
+    unsubs.forEach((u) => u());
+  };
+}
+

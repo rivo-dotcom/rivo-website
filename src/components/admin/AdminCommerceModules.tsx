@@ -1,14 +1,19 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Database,
+  Edit3,
+  Plus,
+  Power,
   RotateCcw,
+  Search,
   Star,
   Trash2,
   Upload,
   XCircle,
 } from 'lucide-react';
 import {
+  createCustomerOrder,
   deleteAdminCoupon,
   deleteAdminOrder,
   deleteAdminPaymentMethod,
@@ -16,8 +21,10 @@ import {
   moderateAdminReview,
   saveAdminCoupon,
   saveAdminPaymentMethod,
+  saveStoreSettings,
   seedStarterPaymentMethods,
   toggleAdminPaymentMethod,
+  updateAdminOrderDetails,
   updateOrderFulfillment,
   updateOrderPaymentStatus,
   updateOrderStatus,
@@ -26,39 +33,419 @@ import { compressGalleryImage } from '../../lib/imageUpload';
 import {
   CouponItem,
   formatInr,
+  ItemType,
   ORDER_STATUSES,
+  OrderPaymentType,
   OrderStatus,
   PaymentMethod,
   PaymentMethodType,
   PaymentTransaction,
   ReviewItem,
   RivoOrder,
+  RivoProduct,
+  StoreSettings,
   UserProfile,
 } from '../../types/rivo';
 
 // ============================================================================
-// 1. ORDERS MANAGER
+// 1. ORDERS MANAGER (Store Order ON/OFF + Manual Order Entry + Filters + Fulfillment)
 // ============================================================================
-export const AdminOrdersManager: React.FC<{ orders: RivoOrder[] }> = ({ orders }) => {
+export const AdminOrdersManager: React.FC<{
+  orders: RivoOrder[];
+  products?: RivoProduct[];
+  settings?: StoreSettings;
+  onSettingsUpdated?: (next: StoreSettings) => void;
+}> = ({ orders, products = [], settings, onSettingsUpdated }) => {
   const [trackingDraft, setTrackingDraft] = useState<Record<string, string>>({});
   const [deliveryDraft, setDeliveryDraft] = useState<Record<string, string>>({});
+  const [statusFilter, setStatusFilter] = useState<'All' | OrderStatus>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [togglingStore, setTogglingStore] = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState({
+    customerName: '',
+    customerPhone: '',
+    customerEmail: '',
+    totalInr: 0,
+  });
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState<string | null>(null);
+
+  const orderStats = useMemo(() => {
+    const pending = orders.filter((o) => o.status === 'Pending').length;
+    const active = orders.filter((o) =>
+      ['Confirmed', 'Processing', 'Shipped'].includes(o.status)
+    ).length;
+    const delivered = orders.filter((o) => o.status === 'Delivered').length;
+    const revenue = orders
+      .filter((o) => o.status !== 'Cancelled')
+      .reduce((sum, o) => sum + o.totalInr, 0);
+    return { total: orders.length, pending, active, delivered, revenue };
+  }, [orders]);
+
+  // Manual Order Creator state
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [selectedProductId, setSelectedProductId] = useState('custom');
+  const [customTitle, setCustomTitle] = useState('');
+  const [customPriceInr, setCustomPriceInr] = useState(1999);
+  const [customQty, setCustomQty] = useState(1);
+  const [customItemType, setCustomItemType] = useState<ItemType>('digital');
+  const [custName, setCustName] = useState('');
+  const [custPhone, setCustPhone] = useState('');
+  const [custEmail, setCustEmail] = useState('');
+  const [payMethodType, setPayMethodType] = useState<OrderPaymentType>('upi');
+  const [payRef, setPayRef] = useState('');
+  const [orderNotes, setOrderNotes] = useState('');
+  const [creatingOrder, setCreatingOrder] = useState(false);
+  const [orderFeedback, setOrderFeedback] = useState('');
+
+  const filteredOrders = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return orders.filter((ord) => {
+      if (statusFilter !== 'All' && ord.status !== statusFilter) return false;
+      if (
+        q &&
+        !ord.orderCode.toLowerCase().includes(q) &&
+        !ord.customerName.toLowerCase().includes(q) &&
+        !ord.customerPhone.toLowerCase().includes(q) &&
+        !ord.customerEmail.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [orders, statusFilter, searchQuery]);
+
+  const handleToggleAcceptingOrders = async () => {
+    if (!settings) return;
+    setTogglingStore(true);
+    try {
+      const next: StoreSettings = {
+        ...settings,
+        acceptingOrders: !settings.acceptingOrders,
+      };
+      await saveStoreSettings(next);
+      onSettingsUpdated?.(next);
+    } finally {
+      setTogglingStore(false);
+    }
+  };
+
+  const handlePickProduct = (productId: string) => {
+    setSelectedProductId(productId);
+    if (productId === 'custom') return;
+    const found = products.find((p) => p.id === productId);
+    if (found) {
+      setCustomTitle(found.title);
+      setCustomPriceInr(found.priceInr);
+      setCustomItemType(found.itemType);
+    }
+  };
+
+  const handleCreateManualOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const matched = products.find((p) => p.id === selectedProductId);
+    const title = customTitle.trim() || matched?.title || 'RIVO Custom Order';
+    setCreatingOrder(true);
+    setOrderFeedback('');
+    try {
+      const created = await createCustomerOrder({
+        customerName: custName.trim(),
+        customerEmail: custEmail.trim() || 'manual-order@rivo.in',
+        customerPhone: custPhone.trim(),
+        items: [
+          {
+            productId: matched?.id || `manual-${Date.now()}`,
+            title,
+            category: matched?.category || 'Manual Admin Order',
+            itemType: matched?.itemType || customItemType,
+            variantLabel: 'Standard',
+            unitPriceInr: Math.max(1, Number(customPriceInr) || 1),
+            quantity: Math.max(1, Number(customQty) || 1),
+          },
+        ],
+        projectBrief: { brandName: '', goals: orderNotes, referenceUrl: '' },
+        shippingAddress: { line1: '', city: '', state: '', pinCode: '' },
+        paymentMethodName:
+          payMethodType === 'upi'
+            ? 'UPI Direct'
+            : payMethodType === 'bank'
+              ? 'Bank Transfer'
+              : payMethodType === 'cod'
+                ? 'Cash on Delivery'
+                : 'Manual Entry',
+        paymentMethodType: payMethodType,
+        paymentReference: payRef.trim(),
+      });
+      setOrderFeedback(`Order ${created.orderCode} created successfully.`);
+      setCustName('');
+      setCustPhone('');
+      setCustEmail('');
+      setPayRef('');
+      setOrderNotes('');
+      setCustomTitle('');
+      setSelectedProductId('custom');
+      setShowManualForm(false);
+    } finally {
+      setCreatingOrder(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="font-display text-xl font-bold text-slate-950">Customer Orders</h2>
-        <p className="text-xs text-slate-500">
-          Update fulfillment statuses, add courier tracking or digital delivery links, and verify payments.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-xl font-bold text-slate-950">
+            Customer Orders &amp; Order Controls
+          </h2>
+          <p className="text-xs text-slate-500">
+            Pause or resume new store orders, add manual WhatsApp/DM orders, verify payments, and manage fulfillment.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowManualForm((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-sky-700"
+        >
+          <Plus className="h-4 w-4" />
+          {showManualForm ? 'Close Manual Order' : 'Add Manual Order'}
+        </button>
       </div>
 
-      {orders.length === 0 ? (
+      {/* Orders Summary Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total Orders</p>
+          <p className="mt-1 font-display text-xl font-extrabold text-slate-950 tabular-nums">{orderStats.total}</p>
+        </div>
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700">Pending</p>
+          <p className="mt-1 font-display text-xl font-extrabold text-amber-900 tabular-nums">{orderStats.pending}</p>
+        </div>
+        <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-700">In Progress</p>
+          <p className="mt-1 font-display text-xl font-extrabold text-sky-900 tabular-nums">{orderStats.active}</p>
+        </div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">Delivered</p>
+          <p className="mt-1 font-display text-xl font-extrabold text-emerald-900 tabular-nums">{orderStats.delivered}</p>
+        </div>
+        <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-900 p-3 text-white sm:col-span-1">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">Order Value</p>
+          <p className="mt-1 font-display text-xl font-extrabold tabular-nums">{formatInr(orderStats.revenue)}</p>
+        </div>
+      </div>
+
+      {/* Store-Wide Order Acceptance Control Banner */}
+      {settings && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${
+            settings.acceptingOrders
+              ? 'border-emerald-200 bg-emerald-50/70'
+              : 'border-rose-200 bg-rose-50/80'
+          }`}
+        >
+          <div>
+            <p
+              className={`font-display text-sm font-bold ${
+                settings.acceptingOrders ? 'text-emerald-950' : 'text-rose-950'
+              }`}
+            >
+              Store Checkout Status:{' '}
+              {settings.acceptingOrders ? 'ACCEPTING NEW ORDERS' : 'ORDERS PAUSED'}
+            </p>
+            <p className="text-xs text-slate-600">
+              {settings.acceptingOrders
+                ? 'Customers can freely place new orders on the storefront.'
+                : 'New orders are currently paused on checkout; customers see a pause notice and WhatsApp inquiry option.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={togglingStore}
+            onClick={() => void handleToggleAcceptingOrders()}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold text-white transition-colors disabled:opacity-60 ${
+              settings.acceptingOrders
+                ? 'bg-rose-600 hover:bg-rose-700'
+                : 'bg-emerald-600 hover:bg-emerald-700'
+            }`}
+          >
+            <Power className="h-3.5 w-3.5" />
+            {settings.acceptingOrders ? 'Pause Store Orders' : 'Resume Accepting Orders'}
+          </button>
+        </div>
+      )}
+
+      {orderFeedback && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+          {orderFeedback}
+        </div>
+      )}
+
+      {/* Manual Order Creation Form */}
+      {showManualForm && (
+        <form
+          onSubmit={handleCreateManualOrder}
+          className="space-y-3 rounded-xl border border-sky-200 bg-white p-5"
+        >
+          <h3 className="font-display text-sm font-bold text-slate-900">
+            Create Manual Order (WhatsApp / DM / Offline Client)
+          </h3>
+
+          <div className="grid gap-3 md:grid-cols-4">
+            <select
+              value={selectedProductId}
+              onChange={(e) => handlePickProduct(e.target.value)}
+              className="h-10 rounded-lg border border-slate-300 px-3 text-xs font-semibold md:col-span-2"
+            >
+              <option value="custom">Custom Item / Service</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title} ({formatInr(p.priceInr)})
+                </option>
+              ))}
+            </select>
+            <input
+              required
+              value={customTitle}
+              onChange={(e) => setCustomTitle(e.target.value)}
+              placeholder="Item / Service Name *"
+              className="h-10 rounded-lg border border-slate-300 px-3 text-xs md:col-span-2"
+            />
+            <input
+              required
+              type="number"
+              min={1}
+              value={customPriceInr}
+              onChange={(e) => setCustomPriceInr(Number(e.target.value))}
+              placeholder="Unit Price (₹) *"
+              className="h-10 rounded-lg border border-slate-300 px-3 font-mono text-xs font-bold"
+            />
+            <input
+              required
+              type="number"
+              min={1}
+              value={customQty}
+              onChange={(e) => setCustomQty(Number(e.target.value))}
+              placeholder="Qty"
+              className="h-10 rounded-lg border border-slate-300 px-3 font-mono text-xs"
+            />
+            <select
+              value={customItemType}
+              onChange={(e) => setCustomItemType(e.target.value as ItemType)}
+              className="h-10 rounded-lg border border-slate-300 px-3 text-xs"
+            >
+              <option value="digital">Digital</option>
+              <option value="service">Service</option>
+              <option value="physical">Physical Gear</option>
+            </select>
+            <select
+              value={payMethodType}
+              onChange={(e) => setPayMethodType(e.target.value as OrderPaymentType)}
+              className="h-10 rounded-lg border border-slate-300 px-3 text-xs"
+            >
+              <option value="upi">UPI Direct</option>
+              <option value="bank">Bank Transfer</option>
+              <option value="cod">Cash on Delivery</option>
+              <option value="manual">Manual / Cash</option>
+            </select>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-4">
+            <input
+              required
+              value={custName}
+              onChange={(e) => setCustName(e.target.value)}
+              placeholder="Customer Name *"
+              className="h-10 rounded-lg border border-slate-300 px-3 text-xs"
+            />
+            <input
+              required
+              value={custPhone}
+              onChange={(e) => setCustPhone(e.target.value)}
+              placeholder="Phone / WhatsApp *"
+              className="h-10 rounded-lg border border-slate-300 px-3 text-xs"
+            />
+            <input
+              type="email"
+              value={custEmail}
+              onChange={(e) => setCustEmail(e.target.value)}
+              placeholder="Email (optional)"
+              className="h-10 rounded-lg border border-slate-300 px-3 text-xs"
+            />
+            <input
+              value={payRef}
+              onChange={(e) => setPayRef(e.target.value)}
+              placeholder="UTR / Reference (optional)"
+              className="h-10 rounded-lg border border-slate-300 px-3 font-mono text-xs"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <input
+              value={orderNotes}
+              onChange={(e) => setOrderNotes(e.target.value)}
+              placeholder="Order / delivery notes (optional)"
+              className="h-10 flex-1 rounded-lg border border-slate-300 px-3 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={creatingOrder}
+              className="h-10 rounded-lg bg-slate-900 px-5 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-60"
+            >
+              {creatingOrder
+                ? 'Creating...'
+                : `Create Order · ${formatInr((Number(customPriceInr) || 0) * (Number(customQty) || 1))}`}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Status Filter & Search Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['All', ...ORDER_STATUSES] as const).map((status) => {
+            const count =
+              status === 'All'
+                ? orders.length
+                : orders.filter((o) => o.status === status).length;
+            return (
+              <button
+                key={status}
+                type="button"
+                onClick={() => setStatusFilter(status)}
+                className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  statusFilter === status
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {status} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search order code, phone..."
+            className="h-9 w-56 rounded-lg border border-slate-300 pl-8 pr-3 text-xs"
+          />
+        </div>
+      </div>
+
+      {filteredOrders.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
-          No customer orders yet. Real storefront orders appear here immediately.
+          {orders.length === 0
+            ? 'No customer orders yet. Real storefront orders or manual orders appear here immediately.'
+            : 'No orders match your current filter.'}
         </div>
       ) : (
         <div className="space-y-4">
-          {orders.map((ord) => (
+          {filteredOrders.map((ord) => (
             <div key={ord.id} className="rounded-xl border border-slate-200 bg-white p-5">
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
@@ -86,14 +473,104 @@ export const AdminOrdersManager: React.FC<{ orders: RivoOrder[] }> = ({ orders }
                   </select>
                   <button
                     type="button"
-                    onClick={() => void deleteAdminOrder(ord.id)}
-                    aria-label="Delete order"
-                    className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                    onClick={() => {
+                      if (editingOrderId === ord.id) {
+                        setEditingOrderId(null);
+                      } else {
+                        setEditingOrderId(ord.id);
+                        setEditDraft({
+                          customerName: ord.customerName,
+                          customerPhone: ord.customerPhone,
+                          customerEmail: ord.customerEmail,
+                          totalInr: ord.totalInr,
+                        });
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Edit3 className="h-3.5 w-3.5" /> Edit
                   </button>
+                  {confirmDeleteOrderId === ord.id ? (
+                    <span className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteAdminOrder(ord.id);
+                          setConfirmDeleteOrderId(null);
+                        }}
+                        className="rounded-lg bg-rose-600 px-2.5 py-2 text-xs font-bold text-white hover:bg-rose-700"
+                      >
+                        Delete?
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteOrderId(null)}
+                        className="rounded-lg border border-slate-200 px-2 py-2 text-xs text-slate-600"
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteOrderId(ord.id)}
+                      aria-label="Delete order"
+                      className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {editingOrderId === ord.id && (
+                <div className="mt-3 grid gap-2 rounded-lg border border-sky-200 bg-sky-50/50 p-3 sm:grid-cols-12">
+                  <input
+                    value={editDraft.customerName}
+                    onChange={(e) =>
+                      setEditDraft((d) => ({ ...d, customerName: e.target.value }))
+                    }
+                    placeholder="Customer Name"
+                    className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs sm:col-span-3"
+                  />
+                  <input
+                    value={editDraft.customerPhone}
+                    onChange={(e) =>
+                      setEditDraft((d) => ({ ...d, customerPhone: e.target.value }))
+                    }
+                    placeholder="Phone"
+                    className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs sm:col-span-3"
+                  />
+                  <input
+                    value={editDraft.customerEmail}
+                    onChange={(e) =>
+                      setEditDraft((d) => ({ ...d, customerEmail: e.target.value }))
+                    }
+                    placeholder="Email"
+                    className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs sm:col-span-3"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={editDraft.totalInr}
+                    onChange={(e) =>
+                      setEditDraft((d) => ({ ...d, totalInr: Number(e.target.value) }))
+                    }
+                    placeholder="Total ₹"
+                    className="h-9 rounded-lg border border-sky-300 bg-white px-2.5 font-mono text-xs font-bold sm:col-span-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await updateAdminOrderDetails(ord.id, editDraft);
+                      setEditingOrderId(null);
+                    }}
+                    className="h-9 rounded-lg bg-sky-600 px-3 text-xs font-bold text-white hover:bg-sky-700 sm:col-span-2"
+                  >
+                    Save Order
+                  </button>
+                </div>
+              )}
 
               <div className="mt-3 grid gap-4 text-xs md:grid-cols-2">
                 <div>

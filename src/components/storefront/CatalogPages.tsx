@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronRight,
   Filter,
+  LayoutGrid,
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -338,6 +341,149 @@ export const AllServicesPage: React.FC<AllServicesPageProps> = ({
 };
 
 // ============================================================================
+// COMPACT CATEGORIES DIRECTORY PAGE (`/categories`)
+// Every category opens its own separate dedicated page (`/<slug>`)
+// ============================================================================
+interface CategoriesDirectoryPageProps {
+  categories: RivoCategoryItem[];
+  products: RivoProduct[];
+  onNavigate: (path: string) => void;
+}
+
+export const CategoriesDirectoryPage: React.FC<CategoriesDirectoryPageProps> = ({
+  categories,
+  products,
+  onNavigate,
+}) => {
+  const [groupFilter, setGroupFilter] = useState<'all' | 'gaming' | 'digital' | 'service'>('all');
+  const [searchText, setSearchText] = useState('');
+
+  const filteredCategories = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return categories.filter((c) => {
+      if (!c.active) return false;
+      if (groupFilter !== 'all' && c.group !== groupFilter) return false;
+      if (
+        q &&
+        !c.name.toLowerCase().includes(q) &&
+        !c.tagline.toLowerCase().includes(q) &&
+        !c.group.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [categories, groupFilter, searchText]);
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {/* Compact Header */}
+      <div className="flex flex-col justify-between gap-4 border-b border-slate-800 pb-5 sm:flex-row sm:items-end">
+        <div>
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-[0.2em] text-sky-400 uppercase">
+            <LayoutGrid className="h-3.5 w-3.5" />
+            RIVO Categories
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-extrabold text-white sm:text-3xl">
+            Browse by Category
+          </h1>
+          <p className="mt-1 text-xs text-slate-400 sm:text-sm">
+            Tap any category below to open its dedicated storefront page.
+          </p>
+        </div>
+
+        {/* Compact Search + Group Filter */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Find category..."
+              className="h-9 w-44 rounded-lg border border-slate-700 bg-[#0E172A] pl-8 pr-3 text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none sm:w-52"
+            />
+          </div>
+          <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0E172A] p-1">
+            {(
+              [
+                ['all', 'All'],
+                ['gaming', 'Gaming'],
+                ['digital', 'Digital'],
+                ['service', 'Services'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setGroupFilter(key)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                  groupFilter === key
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Compact Small Category Tiles Grid */}
+      {filteredCategories.length === 0 ? (
+        <div className="mt-8 rounded-xl border border-slate-800 bg-[#0E172A] p-8 text-center text-sm text-slate-400">
+          No categories match &ldquo;{searchText}&rdquo;.
+        </div>
+      ) : (
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {filteredCategories.map((cat) => {
+            const count = products.filter(
+              (p) =>
+                p.active &&
+                (p.categorySlug === cat.slug ||
+                  p.category.toLowerCase() === cat.name.toLowerCase())
+            ).length;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => onNavigate(`/${cat.slug}`)}
+                className="group flex items-center gap-3 rounded-xl border border-slate-800/90 bg-[#0E172A] p-2.5 text-left transition-all hover:border-sky-500/60 hover:bg-[#132038]"
+              >
+                <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-slate-700/70 bg-slate-950">
+                  <img
+                    src={cat.imageUrl}
+                    alt={cat.name}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-display text-xs font-bold text-white group-hover:text-sky-300">
+                    {cat.name}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-400">
+                    <span className="capitalize text-sky-400/90">{cat.group}</span>
+                    <span>·</span>
+                    <span className="tabular-nums">
+                      {cat.slug === 'demo-websites'
+                        ? 'Live Demos'
+                        : `${count} ${count === 1 ? 'item' : 'items'}`}
+                    </span>
+                  </p>
+                </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-400" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ============================================================================
 // DEDICATED CATEGORY PAGE (`/website-development`, `/gaming-equipment`, `/category/:slug`, etc.)
 // ============================================================================
 interface CategoryPageProps {
@@ -372,7 +518,18 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
   );
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mb-4">
+        <button
+          type="button"
+          onClick={() => onNavigate('/categories')}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-400 transition-colors hover:text-sky-300"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          All Categories
+        </button>
+      </div>
+
       {/* Category Hero Card */}
       <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-[#0E172A]">
         <div className="grid items-center gap-6 lg:grid-cols-12">

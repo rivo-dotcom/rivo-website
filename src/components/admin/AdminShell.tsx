@@ -304,14 +304,23 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               onNavigateTab={(t) => setActiveTab(t as AdminTab)}
             />
           )}
-          {activeTab === 'orders' && <AdminOrdersManager orders={orders} />}
+          {activeTab === 'orders' && (
+            <AdminOrdersManager
+              orders={orders}
+              products={products}
+              settings={settings}
+              onSettingsUpdated={onSettingsUpdated}
+            />
+          )}
           {activeTab === 'payments' && (
             <AdminPaymentsManager methods={paymentMethods} transactions={payments} />
           )}
           {activeTab === 'products' && (
             <AdminProductsManager products={products} categories={categories} />
           )}
-          {activeTab === 'categories' && <AdminCategoriesManager categories={categories} />}
+          {activeTab === 'categories' && (
+            <AdminCategoriesManager categories={categories} products={products} />
+          )}
           {activeTab === 'services' && <AdminServicesManager services={services} />}
           {activeTab === 'demos' && <AdminDemoWebsitesManager demos={demos} />}
           {activeTab === 'coupons' && <AdminCouponsManager coupons={coupons} />}

@@ -56,7 +56,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const chosenVariant = variants[selectedVariantIdx] || variants[0];
   const effectivePrice = product.priceInr + (chosenVariant?.priceDeltaInr || 0);
   const regularPrice = product.regularPriceInr + (chosenVariant?.priceDeltaInr || 0);
-  const isOutOfStock = product.itemType === 'physical' && product.stockCount === 0;
+  const isOutOfStock = product.stockCount === 0;
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,14 +169,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <Clock className="h-3.5 w-3.5 text-sky-400" />
                   {product.deliveryEstimate}
                 </span>
-                {product.itemType === 'physical' && (
+                {(product.itemType === 'physical' || isOutOfStock) && (
                   <span
                     className={`inline-flex items-center gap-1 font-semibold ${
                       isOutOfStock ? 'text-rose-400' : 'text-emerald-400'
                     }`}
                   >
                     <Package className="h-3.5 w-3.5" />
-                    {isOutOfStock ? 'Out of stock' : `${product.stockCount} in stock`}
+                    {isOutOfStock ? 'Currently Unavailable' : `${product.stockCount} in stock`}
                   </span>
                 )}
               </div>
@@ -257,7 +257,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-6 text-sm font-bold text-slate-950 transition-colors hover:bg-sky-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
                 >
                   <ShoppingCart className="h-4.5 w-4.5" />
-                  {isOutOfStock ? 'Currently Out of Stock' : `Add to Cart · ${formatInr(effectivePrice)}`}
+                  {isOutOfStock ? 'Currently Unavailable' : `Add to Cart · ${formatInr(effectivePrice)}`}
                 </button>
                 <button
                   type="button"
