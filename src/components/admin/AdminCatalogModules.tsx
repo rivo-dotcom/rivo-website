@@ -84,6 +84,28 @@ export const AdminProductsManager: React.FC<{
   const [savedRowId, setSavedRowId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  const productCategoryOptions = useMemo(() => {
+    const hasJerseys = categories.some(
+      (c) => c.slug === 'jerseys' || c.name.toLowerCase() === 'jerseys'
+    );
+    if (hasJerseys) return categories;
+    return [
+      ...categories,
+      {
+        id: 'cat-jerseys',
+        name: 'Jerseys',
+        slug: 'jerseys',
+        group: 'gaming' as const,
+        tagline: 'Matchday, retro & custom squad jerseys',
+        description: 'Dedicated RIVO Jerseys shop category.',
+        imageUrl: '',
+        highlights: [],
+        active: true,
+        sortOrder: 99,
+      },
+    ];
+  }, [categories]);
+
   const stats = useMemo(() => {
     const liveAvailable = products.filter((p) => p.active && p.stockCount !== 0).length;
     const unavailable = products.filter((p) => p.stockCount === 0).length;
@@ -175,7 +197,7 @@ export const AdminProductsManager: React.FC<{
     setBusy(true);
     setMsg('');
     try {
-      const matchedCat = categories.find((c) => c.name === categoryName);
+      const matchedCat = productCategoryOptions.find((c) => c.name === categoryName);
       const variants = variantsText
         .split('\n')
         .map((line) => line.trim())
@@ -337,10 +359,19 @@ export const AdminProductsManager: React.FC<{
           />
           <select
             value={categoryName}
-            onChange={(e) => setCategoryName(e.target.value)}
+            onChange={(e) => {
+              const nextCat = e.target.value;
+              setCategoryName(nextCat);
+              if (nextCat.toLowerCase() === 'jerseys' && !editingId) {
+                setItemType('physical');
+                if (variantsText.trim() === 'Standard:0' || !variantsText.trim()) {
+                  setVariantsText('S:0\nM:0\nL:0\nXL:0\nXXL:0');
+                }
+              }
+            }}
             className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
           >
-            {categories.map((c) => (
+            {productCategoryOptions.map((c) => (
               <option key={c.id} value={c.name}>
                 {c.name}
               </option>
@@ -356,7 +387,7 @@ export const AdminProductsManager: React.FC<{
           >
             <option value="digital">Digital Product</option>
             <option value="service">Creative Service</option>
-            <option value="physical">Physical Gaming Gear</option>
+            <option value="physical">Physical Product / Jersey</option>
           </select>
           <select
             value={available ? 'available' : 'unavailable'}

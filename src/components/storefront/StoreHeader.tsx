@@ -80,10 +80,11 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
   const navStripItems = useMemo(
     () => [
       { label: 'Home', path: '/' },
+      { label: 'Jerseys Shop', path: '/jerseys' },
       { label: 'All Categories', path: '/categories' },
       { label: 'All Products', path: '/products' },
+      { label: 'Website Development', path: '/website-development' },
       { label: 'Services', path: '/services' },
-      { label: 'Demo Websites', path: '/demo-websites' },
       { label: 'Support', path: '/support' },
       { label: 'Contact', path: '/contact' },
     ],
@@ -101,10 +102,10 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
     <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-[#070D19]/95 backdrop-blur-md">
       {/* Top Announcement Bar */}
       {settings.showAnnouncement && (
-        <div className="border-b border-slate-800/80 bg-[#0B1426] text-[11px] text-slate-300">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-1.5 sm:px-6 lg:px-8">
+        <div className="border-b border-slate-800/80 bg-[#0B1426] text-xs text-slate-300">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-2 sm:px-6 lg:px-8">
             <p className="truncate font-medium text-slate-300">{settings.announcementText}</p>
-            <div className="hidden shrink-0 items-center gap-4 sm:flex">
+            <div className="hidden shrink-0 items-center gap-5 sm:flex">
               <a
                 href="/account"
                 onClick={(e) => handleLinkClick(e, '/account')}
@@ -121,7 +122,7 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
                 Help Center
               </a>
               <span className="h-3 w-px bg-slate-700" aria-hidden="true" />
-              <span className="whitespace-nowrap font-mono text-[10px] font-medium text-sky-400">
+              <span className="whitespace-nowrap font-mono text-[11px] font-medium text-sky-400">
                 INR (₹)
               </span>
             </div>
@@ -130,32 +131,32 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
       )}
 
       {/* Main Header Row */}
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:h-15 sm:gap-5 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:gap-6 sm:px-6 lg:px-8">
         {/* Left: Brand Logo */}
         <a
           href="/"
           onClick={(e) => handleLinkClick(e, '/')}
-          className="flex shrink-0 items-center gap-2 focus-visible:outline-sky-500"
+          className="flex shrink-0 items-center gap-2.5 focus-visible:outline-sky-500"
           aria-label="RIVO Home"
         >
           <img
             src={RIVO_LOGO_IMAGE}
             alt="RIVO Logo"
             referrerPolicy="no-referrer"
-            className="h-8 w-8 shrink-0 rounded-md border border-slate-700/70 bg-slate-900 object-cover sm:h-9 sm:w-9"
+            className="h-10 w-10 shrink-0 rounded-lg border border-slate-700/70 bg-slate-900 object-cover"
           />
           <div className="flex flex-col leading-none">
-            <span className="font-display text-lg font-black tracking-[0.12em] text-white sm:text-xl">
+            <span className="font-display text-xl font-black tracking-[0.12em] text-white sm:text-2xl">
               {settings.storeName || 'RIVO'}
             </span>
-            <span className="mt-0.5 hidden text-[8px] font-semibold tracking-[0.18em] text-sky-400 uppercase sm:block">
+            <span className="mt-0.5 hidden text-[9px] font-semibold tracking-[0.2em] text-sky-400 uppercase sm:block">
               GEAR BEYOND LIMITS
             </span>
           </div>
         </a>
 
         {/* Center: Global Search Bar (Desktop) */}
-        <div className="relative hidden flex-1 max-w-lg md:block">
+        <div className="relative hidden flex-1 max-w-xl md:block">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -174,15 +175,15 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               onFocus={() => setSearchFocused(true)}
               onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
-              placeholder="Search gaming gear, demo websites, UGC ads, plugins..."
-              className="h-9 w-full rounded-full border border-slate-700/70 bg-white pl-4 pr-10 text-xs text-slate-900 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              placeholder="Search gaming gear, websites, UGC ads, plugins..."
+              className="h-11 w-full rounded-full border border-slate-700/70 bg-white pl-5 pr-12 text-sm text-slate-900 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
             <button
               type="submit"
               aria-label="Search RIVO catalog"
-              className="absolute right-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
+              className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
             >
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-4 w-4" />
             </button>
           </form>
 
@@ -223,7 +224,7 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
                         <button
                           key={demo.id}
                           type="button"
-                          onMouseDown={() => onNavigate('/demo-websites')}
+                          onMouseDown={() => onNavigate('/website-development')}
                           className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm text-slate-200 hover:bg-slate-800"
                         >
                           <span className="font-medium">{demo.title}</span>
@@ -274,19 +275,19 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
         </div>
 
         {/* Right: Categories Icon, Admin Panel (Super Admin only), Account, Wishlist, Cart & Mobile Toggle */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <a
             href="/categories"
             onClick={(e) => handleLinkClick(e, '/categories')}
             aria-label="Browse Categories"
             title="Categories"
-            className={`flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+            className={`flex h-10 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
               currentPath === '/categories'
                 ? 'border-sky-400 bg-sky-500/20 text-sky-300'
                 : 'border-slate-700/80 bg-[#0E172A] text-slate-200 hover:border-sky-500/60 hover:text-white'
             }`}
           >
-            <LayoutGrid className="h-3.5 w-3.5 text-sky-400" />
+            <LayoutGrid className="h-4 w-4 text-sky-400" />
             <span className="hidden sm:inline">Categories</span>
           </a>
 
@@ -294,19 +295,19 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
             <a
               href="/admin"
               onClick={(e) => handleLinkClick(e, '/admin')}
-              className="hidden h-9 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-2.5 text-xs font-bold text-sky-300 transition-colors hover:border-sky-400 hover:bg-sky-500/25 hover:text-white whitespace-nowrap shrink-0 sm:inline-flex"
+              className="hidden h-10 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 text-xs font-bold text-sky-300 transition-colors hover:border-sky-400 hover:bg-sky-500/25 hover:text-white whitespace-nowrap shrink-0 sm:inline-flex"
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-sky-400" />
-              <span>Admin</span>
+              <ShieldCheck className="h-4 w-4 text-sky-400" />
+              <span>Admin Panel</span>
             </a>
           )}
 
           <a
             href="/account"
             onClick={(e) => handleLinkClick(e, '/account')}
-            className="flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800/80 hover:text-white whitespace-nowrap shrink-0"
+            className="flex h-10 items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-800/80 hover:text-white whitespace-nowrap shrink-0"
           >
-            <UserIcon className="h-4 w-4 text-slate-300" />
+            <UserIcon className="h-4.5 w-4.5 text-slate-300" />
             <span className="hidden sm:inline">
               {customerName ? customerName.split(' ')[0] : 'Account'}
             </span>
@@ -316,11 +317,11 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
             href="/account?tab=wishlist"
             onClick={(e) => handleLinkClick(e, '/account')}
             aria-label="Wishlist"
-            className="relative hidden h-9 w-9 items-center justify-center rounded-lg text-slate-200 transition-colors hover:bg-slate-800/80 hover:text-white sm:flex shrink-0"
+            className="relative hidden h-10 w-10 items-center justify-center rounded-lg text-slate-200 transition-colors hover:bg-slate-800/80 hover:text-white sm:flex shrink-0"
           >
-            <Heart className="h-4 w-4" />
+            <Heart className="h-4.5 w-4.5" />
             {wishlistCount > 0 && (
-              <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-700 px-1 text-[10px] font-bold text-white tabular-nums">
+              <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-slate-700 px-1 text-[10px] font-bold text-white tabular-nums">
                 {wishlistCount}
               </span>
             )}
@@ -330,11 +331,11 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
             type="button"
             onClick={onOpenCart}
             aria-label="Open shopping cart"
-            className="relative flex h-9 items-center gap-1.5 rounded-lg border border-slate-700/80 bg-[#0E172A] px-2.5 text-xs font-semibold text-white transition-colors hover:border-sky-500/70 hover:bg-slate-800 whitespace-nowrap shrink-0"
+            className="relative flex h-10 items-center gap-2 rounded-lg border border-slate-700/80 bg-[#0E172A] px-3 text-sm font-semibold text-white transition-colors hover:border-sky-500/70 hover:bg-slate-800 whitespace-nowrap shrink-0"
           >
-            <ShoppingCart className="h-4 w-4 text-sky-400" />
+            <ShoppingCart className="h-4.5 w-4.5 text-sky-400" />
             <span className="hidden sm:inline">Cart</span>
-            <span className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-bold text-slate-950 tabular-nums">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-500 px-1.5 text-[11px] font-bold text-slate-950 tabular-nums">
               {cartCount}
             </span>
           </button>
@@ -343,9 +344,9 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-800 bg-[#0E172A] text-slate-200 md:hidden shrink-0"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-800 bg-[#0E172A] text-slate-200 md:hidden shrink-0"
           >
-            {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
@@ -355,7 +356,7 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
         aria-label="Primary categories"
         className="hidden border-t border-slate-800/70 bg-[#081020] md:block"
       >
-        <div className="no-scrollbar mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-1.5 sm:px-6 lg:px-8">
+        <div className="no-scrollbar mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-2 sm:px-6 lg:px-8">
           {navStripItems.map((item) => {
             const active = currentPath === item.path;
             return (
@@ -363,7 +364,7 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
                 key={item.path}
                 href={item.path}
                 onClick={(e) => handleLinkClick(e, item.path)}
-                className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors ${
+                className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold tracking-wide transition-colors ${
                   active
                     ? 'bg-sky-500/15 text-sky-400'
                     : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'

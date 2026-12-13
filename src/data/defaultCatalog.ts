@@ -22,6 +22,12 @@ export const RIVO_PROMO_BUNDLE_IMAGE =
 export const RIVO_TOURNAMENT_IMAGE =
   '/src/assets/images/rivo_tournament_arena_1797165504867.jpg';
 
+export const RIVO_JERSEYS_HERO_IMAGE =
+  '/src/assets/images/jerseys_shop_hero_1797175065975.jpg';
+
+export const RIVO_JERSEYS_FABRIC_IMAGE =
+  '/src/assets/images/jerseys_fabric_detail_1797175067374.jpg';
+
 export const RIVO_STUDIO_IMAGES = {
   websites: '/assets/aistudio/1797164232137_13eaa65b.jpg',
   websitesAlt: '/src/assets/images/rivo_websites_studio_1797144593846.jpg',
@@ -56,6 +62,8 @@ export const STUDIO_IMAGE_PRESETS = [
   { label: 'Video Editing Studio', url: RIVO_STUDIO_IMAGES.videoDesk, visualKey: '' },
   { label: 'UGC Ads Creator Rig', url: RIVO_STUDIO_IMAGES.ugcAds, visualKey: '' },
   { label: 'Prompts Playbook', url: RIVO_STUDIO_IMAGES.prompts, visualKey: '' },
+  { label: 'Jerseys Shop Banner', url: RIVO_JERSEYS_HERO_IMAGE, visualKey: '' },
+  { label: 'Jersey Fabric Detail', url: RIVO_JERSEYS_FABRIC_IMAGE, visualKey: '' },
 ];
 
 // ============================================================================
@@ -73,28 +81,12 @@ export const DEFAULT_CATEGORIES: RivoCategoryItem[] = [
     imageUrl: RIVO_STUDIO_IMAGES.websites,
     highlights: [
       'Mobile-first React & TypeScript architecture',
+      'Ready-to-launch Demo Websites inside (₹2,000–₹3,000)',
       'Integrated UPI, Razorpay, and COD checkout flows',
       'Full source code ownership & deployment support',
     ],
     active: true,
     sortOrder: 1,
-  },
-  {
-    id: 'cat-demo-websites',
-    name: 'Demo Websites',
-    slug: 'demo-websites',
-    group: 'digital',
-    tagline: 'Ready-to-launch ₹2,000–₹3,000 templates',
-    description:
-      'Pre-built, battle-tested website designs ready to customize with your brand name, products, logo, and WhatsApp order flow.',
-    imageUrl: '/src/assets/images/demo_web_gaming_store_1797149874155.jpg',
-    highlights: [
-      'All standard demos ₹2,000 · Flagship demo ₹3,000',
-      'Live preview modal before you buy',
-      'Fast 48–72 hour brand customization & launch',
-    ],
-    active: true,
-    sortOrder: 2,
   },
   {
     id: 'cat-faceless-videos',
@@ -248,6 +240,23 @@ export const DEFAULT_CATEGORIES: RivoCategoryItem[] = [
     ],
     active: true,
     sortOrder: 11,
+  },
+  {
+    id: 'cat-jerseys',
+    name: 'Jerseys',
+    slug: 'jerseys',
+    group: 'gaming',
+    tagline: 'Matchday, retro & custom squad jerseys',
+    description:
+      'Dedicated RIVO Jerseys boutique featuring breathable matchday kits, retro editions, and custom team jerseys shipped across India.',
+    imageUrl: RIVO_JERSEYS_HERO_IMAGE,
+    highlights: [
+      'Breathable 220 GSM athletic mesh & Dri-Fit fabrics',
+      'Regular Match Fit & Oversized Street Fit sizing (S–XXL)',
+      'Pan-India express shipping, COD & 7-day size exchange',
+    ],
+    active: true,
+    sortOrder: 12,
   },
 ];
 
@@ -799,11 +808,11 @@ export const DEFAULT_BANNERS: PromoBanner[] = [
   {
     id: 'banner-promo-right',
     placement: 'promo-right',
-    kicker: 'READY-TO-LAUNCH SITES',
-    title: 'DEMO WEBSITES FROM ₹2,000',
-    subtitle: 'Preview live templates & launch your brand storefront fast',
-    ctaLabel: 'View Demos',
-    ctaPath: '/demo-websites',
+    kicker: 'WEBSITES & LIVE DEMOS',
+    title: 'LAUNCH YOUR WEBSITE',
+    subtitle: 'Custom builds & ready-to-launch demo templates from ₹2,000',
+    ctaLabel: 'Explore Websites',
+    ctaPath: '/website-development',
     imageUrl: RIVO_PROMO_BUNDLE_IMAGE,
     accent: 'sky',
     active: true,

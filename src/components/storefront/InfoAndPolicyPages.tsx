@@ -66,10 +66,10 @@ export const AboutPage: React.FC<{
       </button>
       <button
         type="button"
-        onClick={() => onNavigate('/demo-websites')}
+        onClick={() => onNavigate('/website-development')}
         className="rounded-lg border border-slate-700 px-6 py-3 text-sm font-bold text-white hover:border-sky-400"
       >
-        Browse Demo Websites
+        Website Development &amp; Demos
       </button>
     </div>
   </div>

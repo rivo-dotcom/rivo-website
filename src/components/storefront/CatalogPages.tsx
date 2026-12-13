@@ -10,12 +10,14 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import {
+  DemoWebsiteItem,
   formatInr,
   ItemType,
   RivoCategoryItem,
   RivoProduct,
   RivoService,
 } from '../../types/rivo';
+import { DemoWebsitesSection } from './DemoWebsitesPage';
 import { ProductCard } from './ProductCard';
 
 interface AllProductsPageProps {
@@ -106,11 +108,13 @@ export const AllProductsPage: React.FC<AllProductsPageProps> = ({
             className="h-10 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-slate-200 focus:border-sky-400 focus:outline-none"
           >
             <option value="all">All Categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.slug}>
-                {c.name}
-              </option>
-            ))}
+            {categories
+              .filter((c) => c.slug !== 'demo-websites')
+              .map((c) => (
+                <option key={c.id} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
           </select>
         </div>
 
@@ -189,14 +193,14 @@ export const AllProductsPage: React.FC<AllProductsPageProps> = ({
           <Filter className="mx-auto h-8 w-8 text-slate-500" />
           <p className="mt-3 font-display text-lg font-bold text-white">No matching items found</p>
           <p className="mt-1 text-sm text-slate-400">
-            Try clearing your filters or explore our ready-to-launch Demo Websites starting at ₹2,000.
+            Try clearing your filters or explore our Website Development packages &amp; live demo templates.
           </p>
           <button
             type="button"
-            onClick={() => onNavigate('/demo-websites')}
+            onClick={() => onNavigate('/website-development')}
             className="mt-5 rounded-lg bg-sky-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
           >
-            View Demo Websites
+            Explore Website Development
           </button>
         </div>
       ) : (
@@ -361,7 +365,7 @@ export const CategoriesDirectoryPage: React.FC<CategoriesDirectoryPageProps> = (
   const filteredCategories = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return categories.filter((c) => {
-      if (!c.active) return false;
+      if (!c.active || c.slug === 'demo-websites') return false;
       if (groupFilter !== 'all' && c.group !== groupFilter) return false;
       if (
         q &&
@@ -467,8 +471,8 @@ export const CategoriesDirectoryPage: React.FC<CategoriesDirectoryPageProps> = (
                     <span className="capitalize text-sky-400/90">{cat.group}</span>
                     <span>·</span>
                     <span className="tabular-nums">
-                      {cat.slug === 'demo-websites'
-                        ? 'Live Demos'
+                      {cat.slug === 'website-development'
+                        ? `${count} ${count === 1 ? 'item' : 'items'} · Live Demos`
                         : `${count} ${count === 1 ? 'item' : 'items'}`}
                     </span>
                   </p>
@@ -490,10 +494,12 @@ interface CategoryPageProps {
   category: RivoCategoryItem;
   allCategories: RivoCategoryItem[];
   products: RivoProduct[];
+  demos?: DemoWebsiteItem[];
   wishlistIds: string[];
   onToggleWishlist: (productId: string) => void;
   onSelectProduct: (product: RivoProduct) => void;
   onQuickAddProduct: (product: RivoProduct) => void;
+  onBuyDemo?: (demo: DemoWebsiteItem) => void;
   onNavigate: (path: string) => void;
 }
 
@@ -501,10 +507,12 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
   category,
   allCategories,
   products,
+  demos = [],
   wishlistIds,
   onToggleWishlist,
   onSelectProduct,
   onQuickAddProduct,
+  onBuyDemo,
   onNavigate,
 }) => {
   const categoryProducts = useMemo(
@@ -556,10 +564,27 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
             )}
 
             <div className="mt-6 flex flex-wrap gap-3">
+              {category.slug === 'website-development' && demos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    document
+                      .getElementById('demo-websites-section')
+                      ?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="rounded-lg bg-sky-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                >
+                  View Demo Websites ({demos.length})
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onNavigate('/contact')}
-                className="rounded-lg bg-sky-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                className={
+                  category.slug === 'website-development' && demos.length > 0
+                    ? 'rounded-lg border border-slate-700 px-5 py-2.5 text-xs font-semibold text-slate-200 hover:border-sky-400'
+                    : 'rounded-lg bg-sky-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400'
+                }
               >
                 Request Custom Requirement
               </button>
@@ -627,12 +652,17 @@ export const CategoryPage: React.FC<CategoryPageProps> = ({
         )}
       </div>
 
+      {/* Ready-to-Launch Demo Websites embedded inside Website Development */}
+      {category.slug === 'website-development' && demos.length > 0 && onBuyDemo && (
+        <DemoWebsitesSection demos={demos} onBuyDemo={onBuyDemo} embedded />
+      )}
+
       {/* Other Categories */}
       <div className="mt-14 border-t border-slate-800 pt-8">
         <h3 className="font-display text-base font-bold text-white">Explore Other Categories</h3>
         <div className="mt-4 flex flex-wrap gap-2.5">
           {allCategories
-            .filter((c) => c.slug !== category.slug)
+            .filter((c) => c.slug !== category.slug && c.slug !== 'demo-websites')
             .map((c) => (
               <button
                 key={c.id}

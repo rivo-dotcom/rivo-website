@@ -12,9 +12,9 @@ import {
   CategoryPage,
 } from './components/storefront/CatalogPages';
 import { CustomerAccountPage } from './components/storefront/CustomerAccountPage';
-import { DemoWebsitesPage } from './components/storefront/DemoWebsitesPage';
 import { FloatingWhatsApp } from './components/storefront/FloatingWhatsApp';
 import { HomePage } from './components/storefront/HomePage';
+import { JerseysShopPage } from './components/storefront/JerseysShopPage';
 import {
   AboutPage,
   ContactPage,
@@ -463,6 +463,20 @@ export function App() {
         />
       );
     }
+    if (path === '/jerseys' || path === '/category/jerseys') {
+      return (
+        <JerseysShopPage
+          products={products}
+          settings={settings}
+          wishlistIds={wishlistIds}
+          isAdmin={hasAdminAccess}
+          onToggleWishlist={toggleWishlist}
+          onSelectProduct={setActiveProduct}
+          onQuickAddProduct={quickAddProduct}
+          onNavigate={navigate}
+        />
+      );
+    }
     if (path === '/services') {
       return (
         <AllServicesPage
@@ -477,8 +491,21 @@ export function App() {
       );
     }
     if (path === '/demo-websites') {
+      const websiteDevCategory =
+        categories.find((c) => c.slug === 'website-development') || DEFAULT_CATEGORIES[0];
       return (
-        <DemoWebsitesPage demos={demos} onBuyDemo={buyDemoNow} onNavigate={navigate} />
+        <CategoryPage
+          category={websiteDevCategory}
+          allCategories={categories}
+          products={products}
+          demos={demos}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={toggleWishlist}
+          onSelectProduct={setActiveProduct}
+          onQuickAddProduct={quickAddProduct}
+          onBuyDemo={buyDemoNow}
+          onNavigate={navigate}
+        />
       );
     }
     if (path === '/contact') {
@@ -529,10 +556,12 @@ export function App() {
           category={matchedCategory}
           allCategories={categories}
           products={products}
+          demos={demos}
           wishlistIds={wishlistIds}
           onToggleWishlist={toggleWishlist}
           onSelectProduct={setActiveProduct}
           onQuickAddProduct={quickAddProduct}
+          onBuyDemo={buyDemoNow}
           onNavigate={navigate}
         />
       );

@@ -28,6 +28,11 @@ const ROUTE_META_MAP: Record<string, { title: string; description: string }> = {
     description:
       'Browse all RIVO digital products, gaming equipment, gaming IDs, plugins, creative services, and bundles with transparent INR pricing.',
   },
+  '/jerseys': {
+    title: 'RIVO Jerseys Shop — Official Matchday, Retro & Squad Kits',
+    description:
+      'Shop the dedicated RIVO Jerseys boutique for breathable matchday kits, retro football & cricket jerseys, and custom esports squad jerseys with pan-India delivery.',
+  },
   '/services': {
     title: 'Creative & Web Services — RIVO Studio',
     description:

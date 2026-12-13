@@ -10,31 +10,42 @@ import {
 } from 'lucide-react';
 import { DemoWebsiteItem, formatInr } from '../../types/rivo';
 
-interface DemoWebsitesPageProps {
+interface DemoWebsitesSectionProps {
   demos: DemoWebsiteItem[];
   onBuyDemo: (demo: DemoWebsiteItem) => void;
-  onNavigate: (path: string) => void;
+  embedded?: boolean;
 }
 
-export const DemoWebsitesPage: React.FC<DemoWebsitesPageProps> = ({
+export const DemoWebsitesSection: React.FC<DemoWebsitesSectionProps> = ({
   demos,
   onBuyDemo,
-  onNavigate,
+  embedded = true,
 }) => {
   const [previewDemo, setPreviewDemo] = useState<DemoWebsiteItem | null>(null);
   const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
 
+  if (demos.length === 0) return null;
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      {/* Page Header */}
-      <div className="border-b border-slate-800 pb-8">
+    <section
+      id="demo-websites-section"
+      className={embedded ? 'mt-12 border-t border-slate-800 pt-10' : ''}
+    >
+      {/* Section Header */}
+      <div className={embedded ? 'pb-2' : 'border-b border-slate-800 pb-8'}>
         <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">
           RIVO Ready-To-Launch Templates
         </p>
-        <h1 className="mt-2 font-display text-3xl font-extrabold text-white sm:text-4xl">
-          Demo Websites — Live Previews &amp; Instant Ordering
-        </h1>
-        <p className="mt-3 max-w-3xl text-sm leading-relaxed text-slate-400 sm:text-base">
+        {embedded ? (
+          <h2 className="mt-1.5 font-display text-2xl font-extrabold text-white sm:text-3xl">
+            Demo Websites — Live Previews &amp; Instant Ordering
+          </h2>
+        ) : (
+          <h1 className="mt-2 font-display text-3xl font-extrabold text-white sm:text-4xl">
+            Demo Websites — Live Previews &amp; Instant Ordering
+          </h1>
+        )}
+        <p className="mt-2.5 max-w-3xl text-sm leading-relaxed text-slate-400 sm:text-base">
           Choose a proven storefront or portfolio template, test its live preview, and order with your own brand name, logo, INR catalog, and WhatsApp integration. Standard demo websites start at{' '}
           <span className="font-mono font-bold text-sky-400">₹2,000</span> and our flagship full-stack gaming &amp; commerce demo is{' '}
           <span className="font-mono font-bold text-sky-400">₹3,000</span>.
@@ -42,7 +53,7 @@ export const DemoWebsitesPage: React.FC<DemoWebsitesPageProps> = ({
       </div>
 
       {/* Demo Grid */}
-      <div className="mt-8 grid gap-6 md:grid-cols-2">
+      <div className="mt-6 grid gap-6 md:grid-cols-2">
         {demos.map((demo, idx) => {
           const isFlagship = idx === demos.length - 1 || demo.startingPriceInr >= 3000;
           return (
@@ -76,7 +87,7 @@ export const DemoWebsitesPage: React.FC<DemoWebsitesPageProps> = ({
                     <p className="text-xs font-bold tracking-wider text-sky-400 uppercase">
                       {demo.niche}
                     </p>
-                    <h2 className="mt-1 font-display text-xl font-bold text-white">{demo.title}</h2>
+                    <h3 className="mt-1 font-display text-xl font-bold text-white">{demo.title}</h3>
                   </div>
                   <div className="text-right shrink-0">
                     <p className="font-display text-2xl font-black text-white tabular-nums">
@@ -126,25 +137,6 @@ export const DemoWebsitesPage: React.FC<DemoWebsitesPageProps> = ({
             </article>
           );
         })}
-      </div>
-
-      {/* Custom Website CTA */}
-      <div className="mt-12 flex flex-col items-start justify-between gap-5 rounded-2xl border border-slate-800 bg-[#0E172A] p-6 sm:flex-row sm:items-center sm:p-8">
-        <div>
-          <h3 className="font-display text-xl font-bold text-white">
-            Want a completely custom website built from scratch?
-          </h3>
-          <p className="mt-1 text-sm text-slate-400">
-            Explore our bespoke Website Development service with custom database, customer accounts, and admin dashboard.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('/website-development')}
-          className="rounded-lg bg-sky-500 px-5 py-3 text-xs font-bold text-slate-950 hover:bg-sky-400 whitespace-nowrap shrink-0"
-        >
-          Custom Website Development →
-        </button>
       </div>
 
       {/* Interactive Live Preview Modal */}
@@ -261,6 +253,6 @@ export const DemoWebsitesPage: React.FC<DemoWebsitesPageProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 };
