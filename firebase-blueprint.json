@@ -1,0 +1,412 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A digital service package or physical gaming equipment listing sold on Rivo in INR.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Display title of the product or service."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Websites",
+            "IDs",
+            "Logos",
+            "Plugins",
+            "UGC Ads",
+            "Faceless Videos",
+            "Prompts",
+            "Gaming Equipment"
+          ],
+          "description": "Primary Rivo catalog category."
+        },
+        "itemType": {
+          "type": "string",
+          "enum": [
+            "digital",
+            "physical"
+          ],
+          "description": "Indicates whether checkout requires a project brief or shipping address."
+        },
+        "priceInr": {
+          "type": "number",
+          "description": "Base price in Indian Rupees (INR)."
+        },
+        "deliveryEstimate": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Estimated turnaround or shipping window."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500,
+          "description": "Concise overview of what is included."
+        },
+        "deliverables": {
+          "type": "array",
+          "description": "Bounded list (1 to 10 items) of included deliverables or specifications."
+        },
+        "variants": {
+          "type": "array",
+          "description": "Bounded list (1 to 6 items) of selectable tiers or editions with INR price adjustments."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 250000,
+          "description": "Local studio asset path, HTTPS image URL, or compressed gallery upload data URL."
+        },
+        "visualKey": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional identifier for custom editorial SVG studio card visuals."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Highlights flagship catalog items."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Controls storefront visibility."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "itemType",
+        "priceInr",
+        "deliveryEstimate",
+        "summary",
+        "deliverables",
+        "variants",
+        "imageUrl",
+        "visualKey",
+        "featured",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order submitted via the Rivo checkout drawer, containing PII restricted strictly to store admins.",
+      "type": "object",
+      "properties": {
+        "orderCode": {
+          "type": "string",
+          "pattern": "^RIVO-[A-Z0-9]{4,10}$",
+          "maxLength": 16,
+          "description": "Human-readable order reference code."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "customerEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s()]{7,20}$"
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (1 to 20 items) of ordered line items."
+        },
+        "totalInr": {
+          "type": "number"
+        },
+        "hasDigitalItems": {
+          "type": "boolean"
+        },
+        "hasPhysicalItems": {
+          "type": "boolean"
+        },
+        "projectBrief": {
+          "type": "object"
+        },
+        "shippingAddress": {
+          "type": "object"
+        },
+        "paymentMethodName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "paymentMethodType": {
+          "type": "string",
+          "enum": [
+            "upi",
+            "bank",
+            "link",
+            "cod",
+            "custom",
+            "manual"
+          ]
+        },
+        "paymentReference": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": [
+            "Unpaid",
+            "Verification Pending",
+            "Paid",
+            "Refunded"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending",
+            "In Progress",
+            "Completed",
+            "Shipped",
+            "Cancelled"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderCode",
+        "customerName",
+        "customerEmail",
+        "customerPhone",
+        "items",
+        "totalInr",
+        "hasDigitalItems",
+        "hasPhysicalItems",
+        "projectBrief",
+        "shippingAddress",
+        "paymentMethodName",
+        "paymentMethodType",
+        "paymentReference",
+        "paymentStatus",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaymentMethod": {
+      "title": "PaymentMethod",
+      "description": "Admin-managed payment method displayed to customers during checkout (UPI/QR, Bank Transfer, Payment Link, COD, or Custom).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "upi",
+            "bank",
+            "link",
+            "cod",
+            "custom"
+          ]
+        },
+        "upiId": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "accountName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "accountNumber": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "ifscCode": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "bankName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "paymentLink": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "qrImageUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "upiId",
+        "accountName",
+        "accountNumber",
+        "ifscCode",
+        "bankName",
+        "paymentLink",
+        "qrImageUrl",
+        "instructions",
+        "enabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Global storefront controls managed by the Rivo store owner.",
+      "type": "object",
+      "properties": {
+        "storeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "heroHeadline": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 140
+        },
+        "heroSubtitle": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 320
+        },
+        "supportEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "announcementText": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "showAnnouncement": {
+          "type": "boolean"
+        },
+        "acceptingOrders": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "storeName",
+        "heroHeadline",
+        "heroSubtitle",
+        "supportEmail",
+        "whatsappNumber",
+        "announcementText",
+        "showAnnouncement",
+        "acceptingOrders",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Optional Firestore allowlist record granting verified admin privileges.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "admin"
+          ]
+        }
+      },
+      "required": [
+        "email",
+        "role"
+      ]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": {
+        "$ref": "#/entities/Product"
+      },
+      "description": "Publicly readable active catalog items; admin-only create, update, delete, and inactive listing."
+    },
+    "/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/Order"
+      },
+      "description": "Customer orders with PII and payment info; schema-validated public creation locked to Pending/Unpaid or Verification Pending, admin-only reads and updates."
+    },
+    "/paymentMethods/{methodId}": {
+      "schema": {
+        "$ref": "#/entities/PaymentMethod"
+      },
+      "description": "Enabled payment methods readable publicly for checkout; full CRUD restricted strictly to verified Rivo admins."
+    },
+    "/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/StoreSettings"
+      },
+      "description": "Storefront configuration document at settings/store; publicly readable, admin-only write."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Admin role allowlist documents; strictly read-self only, no client writes."
+    }
+  }
+}

@@ -1,0 +1,477 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Primitives
+    // ------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'aaravojha93@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidCategory(cat) {
+      return cat is string && cat in [
+        'Websites',
+        'IDs',
+        'Logos',
+        'Plugins',
+        'UGC Ads',
+        'Faceless Videos',
+        'Prompts',
+        'Gaming Equipment'
+      ];
+    }
+
+    function isValidItemType(itemType) {
+      return itemType is string && itemType in ['digital', 'physical'];
+    }
+
+    function isValidOrderStatus(status) {
+      return status is string && status in [
+        'Pending',
+        'In Progress',
+        'Completed',
+        'Shipped',
+        'Cancelled'
+      ];
+    }
+
+    function isValidPaymentMethodType(methodType) {
+      return methodType is string && methodType in ['upi', 'bank', 'link', 'cod', 'custom'];
+    }
+
+    function isValidOrderPaymentType(methodType) {
+      return methodType is string && methodType in ['upi', 'bank', 'link', 'cod', 'custom', 'manual'];
+    }
+
+    function isValidPaymentStatus(status) {
+      return status is string && status in [
+        'Unpaid',
+        'Verification Pending',
+        'Paid',
+        'Refunded'
+      ];
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+        'title',
+        'category',
+        'itemType',
+        'priceInr',
+        'deliveryEstimate',
+        'summary',
+        'deliverables',
+        'variants',
+        'imageUrl',
+        'visualKey',
+        'featured',
+        'active',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title',
+        'category',
+        'itemType',
+        'priceInr',
+        'deliveryEstimate',
+        'summary',
+        'deliverables',
+        'variants',
+        'imageUrl',
+        'visualKey',
+        'featured',
+        'active',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+      isValidCategory(data.category) &&
+      isValidItemType(data.itemType) &&
+      (data.priceInr is int || data.priceInr is float) && data.priceInr > 0 && data.priceInr <= 5000000 &&
+      data.deliveryEstimate is string && data.deliveryEstimate.size() >= 2 && data.deliveryEstimate.size() <= 60 &&
+      data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 500 &&
+      data.deliverables is list && data.deliverables.size() >= 1 && data.deliverables.size() <= 10 &&
+      data.deliverables[0] is string && data.deliverables[0].size() >= 1 && data.deliverables[0].size() <= 160 &&
+      data.variants is list && data.variants.size() >= 1 && data.variants.size() <= 6 &&
+      data.variants[0] is map &&
+      data.variants[0].keys().hasAll(['label', 'priceDeltaInr']) &&
+      data.variants[0].keys().hasOnly(['label', 'priceDeltaInr']) &&
+      data.variants[0].label is string && data.variants[0].label.size() >= 1 && data.variants[0].label.size() <= 60 &&
+      (data.variants[0].priceDeltaInr is int || data.variants[0].priceDeltaInr is float) &&
+      data.variants[0].priceDeltaInr >= 0 && data.variants[0].priceDeltaInr <= 1000000 &&
+      data.imageUrl is string && data.imageUrl.size() <= 250000 &&
+      data.visualKey is string && data.visualKey.size() <= 40 &&
+      data.featured is bool &&
+      data.active is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidProjectBrief(brief) {
+      return brief is map &&
+      brief.keys().hasAll(['brandName', 'goals', 'referenceUrl']) &&
+      brief.keys().hasOnly(['brandName', 'goals', 'referenceUrl']) &&
+      brief.brandName is string && brief.brandName.size() <= 120 &&
+      brief.goals is string && brief.goals.size() <= 1500 &&
+      brief.referenceUrl is string && brief.referenceUrl.size() <= 300;
+    }
+
+    function isValidShippingAddress(addr) {
+      return addr is map &&
+      addr.keys().hasAll(['line1', 'city', 'state', 'pinCode']) &&
+      addr.keys().hasOnly(['line1', 'city', 'state', 'pinCode']) &&
+      addr.line1 is string && addr.line1.size() <= 200 &&
+      addr.city is string && addr.city.size() <= 80 &&
+      addr.state is string && addr.state.size() <= 80 &&
+      addr.pinCode is string && addr.pinCode.size() <= 12;
+    }
+
+    function isValidOrderItem(item) {
+      return item is map &&
+      item.keys().hasAll([
+        'productId',
+        'title',
+        'category',
+        'itemType',
+        'variantLabel',
+        'unitPriceInr',
+        'quantity'
+      ]) &&
+      item.keys().hasOnly([
+        'productId',
+        'title',
+        'category',
+        'itemType',
+        'variantLabel',
+        'unitPriceInr',
+        'quantity'
+      ]) &&
+      isValidId(item.productId) &&
+      item.title is string && item.title.size() >= 2 && item.title.size() <= 120 &&
+      isValidCategory(item.category) &&
+      isValidItemType(item.itemType) &&
+      item.variantLabel is string && item.variantLabel.size() >= 1 && item.variantLabel.size() <= 60 &&
+      (item.unitPriceInr is int || item.unitPriceInr is float) && item.unitPriceInr > 0 && item.unitPriceInr <= 6000000 &&
+      item.quantity is int && item.quantity >= 1 && item.quantity <= 50;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+        'orderCode',
+        'customerName',
+        'customerEmail',
+        'customerPhone',
+        'items',
+        'totalInr',
+        'hasDigitalItems',
+        'hasPhysicalItems',
+        'projectBrief',
+        'shippingAddress',
+        'paymentMethodName',
+        'paymentMethodType',
+        'paymentReference',
+        'paymentStatus',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'orderCode',
+        'customerName',
+        'customerEmail',
+        'customerPhone',
+        'items',
+        'totalInr',
+        'hasDigitalItems',
+        'hasPhysicalItems',
+        'projectBrief',
+        'shippingAddress',
+        'paymentMethodName',
+        'paymentMethodType',
+        'paymentReference',
+        'paymentStatus',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.orderCode is string && data.orderCode.size() >= 9 && data.orderCode.size() <= 16 &&
+      data.orderCode.matches('^RIVO-[A-Z0-9]{4,10}$') &&
+      data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+      data.customerEmail is string && data.customerEmail.size() >= 5 && data.customerEmail.size() <= 120 &&
+      data.customerEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+      data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 20 &&
+      data.customerPhone.matches('^[0-9+\\-\\s()]{7,20}$') &&
+      data.items is list && data.items.size() >= 1 && data.items.size() <= 20 &&
+      isValidOrderItem(data.items[0]) &&
+      (data.totalInr is int || data.totalInr is float) && data.totalInr > 0 && data.totalInr <= 10000000 &&
+      data.hasDigitalItems is bool &&
+      data.hasPhysicalItems is bool &&
+      (data.hasDigitalItems == true || data.hasPhysicalItems == true) &&
+      isValidProjectBrief(data.projectBrief) &&
+      isValidShippingAddress(data.shippingAddress) &&
+      data.paymentMethodName is string && data.paymentMethodName.size() >= 1 && data.paymentMethodName.size() <= 80 &&
+      isValidOrderPaymentType(data.paymentMethodType) &&
+      data.paymentReference is string && data.paymentReference.size() <= 120 &&
+      isValidPaymentStatus(data.paymentStatus) &&
+      isValidOrderStatus(data.status) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentMethod(data) {
+      return data.keys().hasAll([
+        'name',
+        'type',
+        'upiId',
+        'accountName',
+        'accountNumber',
+        'ifscCode',
+        'bankName',
+        'paymentLink',
+        'qrImageUrl',
+        'instructions',
+        'enabled',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'name',
+        'type',
+        'upiId',
+        'accountName',
+        'accountNumber',
+        'ifscCode',
+        'bankName',
+        'paymentLink',
+        'qrImageUrl',
+        'instructions',
+        'enabled',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+      isValidPaymentMethodType(data.type) &&
+      data.upiId is string && data.upiId.size() <= 120 &&
+      data.accountName is string && data.accountName.size() <= 120 &&
+      data.accountNumber is string && data.accountNumber.size() <= 60 &&
+      data.ifscCode is string && data.ifscCode.size() <= 30 &&
+      data.bankName is string && data.bankName.size() <= 100 &&
+      data.paymentLink is string && data.paymentLink.size() <= 400 &&
+      data.qrImageUrl is string && data.qrImageUrl.size() <= 250000 &&
+      data.instructions is string && data.instructions.size() <= 600 &&
+      data.enabled is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStoreSettings(data) {
+      return data.keys().hasAll([
+        'storeName',
+        'heroHeadline',
+        'heroSubtitle',
+        'supportEmail',
+        'whatsappNumber',
+        'announcementText',
+        'showAnnouncement',
+        'acceptingOrders',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'storeName',
+        'heroHeadline',
+        'heroSubtitle',
+        'supportEmail',
+        'whatsappNumber',
+        'announcementText',
+        'showAnnouncement',
+        'acceptingOrders',
+        'updatedAt'
+      ]) &&
+      data.storeName is string && data.storeName.size() >= 2 && data.storeName.size() <= 60 &&
+      data.heroHeadline is string && data.heroHeadline.size() >= 5 && data.heroHeadline.size() <= 140 &&
+      data.heroSubtitle is string && data.heroSubtitle.size() >= 5 && data.heroSubtitle.size() <= 320 &&
+      data.supportEmail is string && data.supportEmail.size() <= 120 &&
+      data.whatsappNumber is string && data.whatsappNumber.size() <= 30 &&
+      data.announcementText is string && data.announcementText.size() <= 160 &&
+      data.showAnnouncement is bool &&
+      data.acceptingOrders is bool &&
+      data.updatedAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: products
+    // ------------------------------------------------------------------
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'category',
+          'itemType',
+          'priceInr',
+          'deliveryEstimate',
+          'summary',
+          'deliverables',
+          'variants',
+          'imageUrl',
+          'visualKey',
+          'featured',
+          'active',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(productId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: orders (Contains customer PII — Admin-only reads)
+    // ------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get: if isVerifiedUser() && isValidId(orderId) && isAdmin();
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().status == 'Pending' &&
+        incoming().paymentStatus in ['Unpaid', 'Verification Pending'] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().orderCode == existing().orderCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt']) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(orderId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: paymentMethods (Enabled public read for checkout; Admin CRUD)
+    // ------------------------------------------------------------------
+    match /paymentMethods/{methodId} {
+      allow get: if isValidId(methodId) && (existing().enabled == true || isAdmin());
+      allow list: if existing().enabled == true || isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(methodId) &&
+        isValidPaymentMethod(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(methodId) &&
+        isValidPaymentMethod(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'type',
+          'upiId',
+          'accountName',
+          'accountNumber',
+          'ifscCode',
+          'bankName',
+          'paymentLink',
+          'qrImageUrl',
+          'instructions',
+          'enabled',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() && isValidId(methodId) && isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: settings (Single store configuration doc at settings/store)
+    // ------------------------------------------------------------------
+    match /settings/{settingId} {
+      allow get: if settingId == 'store';
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        settingId == 'store' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        settingId == 'store' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName',
+          'heroHeadline',
+          'heroSubtitle',
+          'supportEmail',
+          'whatsappNumber',
+          'announcementText',
+          'showAnnouncement',
+          'acceptingOrders',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+
+      allow delete: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: admins (Read-self only; no client privilege escalation)
+    // ------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

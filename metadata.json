@@ -1,0 +1,8 @@
+{
+  "name": "Rivo",
+  "description": "Rivo storefront for websites, logos, UGC ads, faceless videos, AI prompt packs, and gaming equipment priced in INR, with a built-in admin portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
