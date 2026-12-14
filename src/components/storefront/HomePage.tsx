@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ExternalLink,
   Headphones,
+  Instagram,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -19,8 +20,11 @@ import {
 } from '../../data/defaultCatalog';
 import { createCustomerInquiry } from '../../lib/firebase';
 import {
+  DEFAULT_INSTAGRAM_DISPLAY_NAME,
   DemoWebsiteItem,
   formatInr,
+  getSafeInstagramUrl,
+  normalizeInstagramUsername,
   PromoBanner,
   ReviewItem,
   RivoCategoryItem,
@@ -147,6 +151,11 @@ export const HomePage: React.FC<HomePageProps> = ({
       after: full.slice(idx + hl.length),
     };
   }, [settings.heroHeadline, settings.heroHighlight]);
+
+  const instagramUrl = getSafeInstagramUrl(settings.instagramUrl);
+  const instagramUsername = normalizeInstagramUsername(settings.instagramUsername);
+  const instagramDisplayName =
+    settings.instagramDisplayName?.trim() || DEFAULT_INSTAGRAM_DISPLAY_NAME;
 
   return (
     <div className="bg-white text-slate-900">
@@ -588,6 +597,67 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
       </section>
+
+      {/* =====================================================================
+          7.5 OFFICIAL INSTAGRAM PROFILE — RIVO Studio (@rivo.studioo)
+         ===================================================================== */}
+      {settings.showInstagram !== false && (
+        <section className="mx-auto max-w-7xl px-4 pb-10 sm:px-6 lg:px-8">
+          <div className="flex flex-col items-start justify-between gap-5 rounded-2xl border border-slate-200 bg-slate-50/80 p-6 shadow-xs transition-colors hover:border-slate-300 sm:p-7 lg:flex-row lg:items-center">
+            <div className="flex items-start gap-4 sm:items-center">
+              <a
+                href={instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Visit ${instagramDisplayName} (${instagramUsername}) on Instagram`}
+                className="group relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 text-white shadow-sm transition-transform duration-200 hover:scale-105"
+              >
+                <Instagram className="h-7 w-7" />
+              </a>
+
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold tracking-[0.2em] text-pink-600 uppercase">
+                  Official Instagram
+                </p>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <a
+                    href={instagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-display text-lg font-extrabold text-slate-950 transition-colors hover:text-pink-600 sm:text-xl"
+                  >
+                    {instagramDisplayName}
+                  </a>
+                  <a
+                    href={instagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono text-xs font-bold text-sky-700 transition-colors hover:text-pink-600 hover:underline sm:text-sm"
+                  >
+                    {instagramUsername}
+                  </a>
+                </div>
+                <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-600 sm:text-sm">
+                  Follow our official page for new website previews, creator drops, gaming gear highlights, and behind-the-scenes studio releases.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex w-full shrink-0 flex-wrap items-center gap-3 lg:w-auto">
+              <a
+                href={instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-xs font-bold text-white shadow-xs transition-all hover:bg-gradient-to-r hover:from-pink-600 hover:to-purple-600 sm:w-auto sm:text-sm whitespace-nowrap"
+              >
+                <Instagram className="h-4 w-4" />
+                <span>Follow Us on Instagram</span>
+                <ExternalLink className="h-3.5 w-3.5 opacity-80" />
+              </a>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* =====================================================================
           8. JOIN THE RIVO COMMUNITY — Newsletter Band

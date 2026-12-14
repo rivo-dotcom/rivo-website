@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  Instagram,
   Mail,
   MapPin,
   MessageCircle,
@@ -14,7 +15,13 @@ import {
 } from 'lucide-react';
 import { DEFAULT_FAQS } from '../../data/defaultCatalog';
 import { createCustomerInquiry } from '../../lib/firebase';
-import { buildWhatsAppLink, StoreSettings } from '../../types/rivo';
+import {
+  buildWhatsAppLink,
+  DEFAULT_INSTAGRAM_DISPLAY_NAME,
+  getSafeInstagramUrl,
+  normalizeInstagramUsername,
+  StoreSettings,
+} from '../../types/rivo';
 
 // ============================================================================
 // ABOUT RIVO PAGE (`/about`)
@@ -117,6 +124,10 @@ export const ContactPage: React.FC<{ settings: StoreSettings }> = ({ settings })
   };
 
   const waHref = buildWhatsAppLink(settings.whatsappNumber, settings.whatsappPrefill);
+  const instagramUrl = getSafeInstagramUrl(settings.instagramUrl);
+  const instagramUsername = normalizeInstagramUsername(settings.instagramUsername);
+  const instagramDisplayName =
+    settings.instagramDisplayName?.trim() || DEFAULT_INSTAGRAM_DISPLAY_NAME;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
@@ -143,6 +154,28 @@ export const ContactPage: React.FC<{ settings: StoreSettings }> = ({ settings })
                 <p className="text-xs text-emerald-700">{settings.whatsappNumber} · Instant Chat</p>
               </div>
             </a>
+
+            {settings.showInstagram !== false && (
+              <a
+                href={instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-4 rounded-xl border border-pink-200 bg-gradient-to-r from-pink-50 to-purple-50 p-4 transition-colors hover:border-pink-400"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 text-white">
+                  <Instagram className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="font-display text-sm font-bold text-slate-950">
+                    {instagramDisplayName}{' '}
+                    <span className="font-mono text-xs font-semibold text-pink-700">
+                      ({instagramUsername})
+                    </span>
+                  </p>
+                  <p className="text-xs text-slate-600">Follow Us on Instagram · Official Studio</p>
+                </div>
+              </a>
+            )}
 
             <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <Mail className="h-5 w-5 shrink-0 text-sky-600" />

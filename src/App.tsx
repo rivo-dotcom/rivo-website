@@ -25,6 +25,18 @@ import {
 import { StoreFooter } from './components/storefront/StoreFooter';
 import { StoreHeader } from './components/storefront/StoreHeader';
 import { SupportCenterPage } from './components/storefront/SupportCenterPage';
+import { GamingCheckoutPage } from './components/gaming/GamingCheckoutPage';
+import {
+  GamingCategoryListingPage,
+  GamingMarketplaceHomePage,
+  GamingProductDetailPage,
+} from './components/gaming/GamingMarketplacePages';
+import { DEFAULT_GAMING_CATEGORIES } from './data/defaultGaming';
+import {
+  subscribeGamingCategoriesLive,
+  subscribeGamingListingsLive,
+} from './lib/gamingFirebase';
+import { GamingCategory, GamingListing } from './types/gaming';
 import {
   DEFAULT_BANNERS,
   DEFAULT_CATALOG,
@@ -111,6 +123,10 @@ export function App() {
   const [banners, setBanners] = useState<PromoBanner[]>(DEFAULT_BANNERS);
   const [reviews, setReviews] = useState<ReviewItem[]>(DEFAULT_REVIEWS);
   const [coupons, setCoupons] = useState<CouponItem[]>([]);
+  const [gamingCategories, setGamingCategories] = useState<GamingCategory[]>(
+    DEFAULT_GAMING_CATEGORIES
+  );
+  const [gamingListings, setGamingListings] = useState<GamingListing[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([
     {
       id: 'default-upi',
@@ -267,7 +283,13 @@ export function App() {
       onCoupons: setCoupons,
       onPaymentMethods: setPaymentMethods,
     });
-    return () => unsubLive();
+    const unsubGamingCats = subscribeGamingCategoriesLive(setGamingCategories, false);
+    const unsubGamingListings = subscribeGamingListingsLive(setGamingListings, false);
+    return () => {
+      unsubLive();
+      unsubGamingCats();
+      unsubGamingListings();
+    };
   }, [loadStorefront]);
 
   // Dynamic SEO metadata update on every route transition
@@ -590,12 +612,57 @@ export function App() {
     if (path === '/shipping-policy') {
       return <PolicyPage type="shipping" settings={settings} />;
     }
+    if (path === '/gaming-marketplace' || path === '/gaming-ids') {
+      return (
+        <GamingMarketplaceHomePage
+          categories={gamingCategories}
+          listings={gamingListings}
+          isAdmin={hasAdminAccess}
+          onNavigate={navigate}
+        />
+      );
+    }
+    if (path.startsWith('/gaming-marketplace/checkout/')) {
+      const listingId = decodeURIComponent(path.replace('/gaming-marketplace/checkout/', ''));
+      const matchedListing = gamingListings.find((l) => l.id === listingId) || null;
+      return (
+        <GamingCheckoutPage
+          listing={matchedListing}
+          user={authUser}
+          userProfile={userProfile}
+          settings={settings}
+          paymentMethods={paymentMethods}
+          onNavigate={navigate}
+        />
+      );
+    }
+    if (path.startsWith('/gaming-marketplace/item/')) {
+      const listingId = decodeURIComponent(path.replace('/gaming-marketplace/item/', ''));
+      const matchedListing = gamingListings.find((l) => l.id === listingId) || null;
+      return <GamingProductDetailPage listing={matchedListing} onNavigate={navigate} />;
+    }
+    if (path.startsWith('/gaming-marketplace/')) {
+      const catSlug = decodeURIComponent(path.replace('/gaming-marketplace/', ''));
+      const matchedGamingCat =
+        gamingCategories.find((c) => c.slug === catSlug) || gamingCategories[0];
+      return (
+        <GamingCategoryListingPage
+          category={matchedGamingCat}
+          allCategories={gamingCategories}
+          listings={gamingListings}
+          isAdmin={hasAdminAccess}
+          onNavigate={navigate}
+        />
+      );
+    }
     if (path === '/account') {
       return (
         <CustomerAccountPage
           user={authUser}
           profile={userProfile}
           products={products}
+          settings={settings}
+          initialTab={parsedLocation.searchParams.get('tab') || ''}
           wishlistIds={wishlistIds}
           isAdmin={hasAdminAccess}
           onToggleWishlist={toggleWishlist}

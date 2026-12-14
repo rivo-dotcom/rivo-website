@@ -63,10 +63,30 @@ const ROUTE_META_MAP: Record<string, { title: string; description: string }> = {
     description:
       'Shop tournament-grade mechanical keyboards, ultralight wireless mice, headsets, and pro gaming setups with insured pan-India shipping.',
   },
-  '/gaming-ids': {
-    title: 'Gaming IDs & Esports Roster Passes — RIVO',
+  '/gaming-marketplace': {
+    title: 'Gaming IDs & Gaming Deals — RIVO Gaming Marketplace',
     description:
-      'Verified gamer identity cards, custom esports squad passes, and high-res profile badges for BGMI, Valorant, and Discord.',
+      'Browse Free Fire IDs, BGMI IDs, and Mobile Gaming IDs on RIVO Gaming Marketplace with verified Indian Razorpay checkout and AES-256-GCM encrypted digital delivery.',
+  },
+  '/gaming-marketplace/free-fire-ids': {
+    title: 'Free Fire IDs & Gaming Deals — RIVO Gaming Marketplace',
+    description:
+      'Explore verified Free Fire IDs and bundles on RIVO Gaming Marketplace with multi-photo galleries, duplicate-purchase protection, and secure Razorpay checkout.',
+  },
+  '/gaming-marketplace/bgmi-ids': {
+    title: 'BGMI IDs & Gaming Deals — RIVO Gaming Marketplace',
+    description:
+      'Browse verified BGMI IDs and esports deals on RIVO Gaming Marketplace with instant invoice generation and encrypted digital delivery.',
+  },
+  '/gaming-marketplace/mobile-gaming-ids': {
+    title: 'Mobile Gaming IDs & Deals — RIVO Gaming Marketplace',
+    description:
+      'Shop legally transferable mobile gaming IDs and deals across top Indian mobile titles with verified Razorpay UPI & card checkout.',
+  },
+  '/gaming-ids': {
+    title: 'Gaming IDs & Gaming Deals — RIVO Gaming Marketplace',
+    description:
+      'Browse Free Fire IDs, BGMI IDs, and Mobile Gaming IDs on RIVO Gaming Marketplace with verified Indian Razorpay checkout and encrypted digital delivery.',
   },
   '/logo-branding': {
     title: 'Logo & Brand Identity Design — RIVO',

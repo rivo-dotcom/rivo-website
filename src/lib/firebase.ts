@@ -47,11 +47,14 @@ import {
   AdminRecord,
   CouponItem,
   CustomerInquiry,
+  DEFAULT_INSTAGRAM_DISPLAY_NAME,
   DEFAULT_STORE_SETTINGS,
   DemoWebsiteItem,
+  getSafeInstagramUrl,
   InquiryStatus,
   ItemType,
   MediaAsset,
+  normalizeInstagramUsername,
   OrderItemPayload,
   OrderPaymentType,
   OrderStatus,
@@ -2833,6 +2836,18 @@ export async function fetchStoreSettings(): Promise<StoreSettings> {
       supportEmail: String(d.supportEmail || DEFAULT_STORE_SETTINGS.supportEmail),
       whatsappNumber: String(d.whatsappNumber || DEFAULT_STORE_SETTINGS.whatsappNumber),
       whatsappPrefill: String(d.whatsappPrefill || DEFAULT_STORE_SETTINGS.whatsappPrefill),
+      instagramUrl: getSafeInstagramUrl(
+        typeof d.instagramUrl === 'string' ? d.instagramUrl : DEFAULT_STORE_SETTINGS.instagramUrl
+      ),
+      instagramUsername: normalizeInstagramUsername(
+        typeof d.instagramUsername === 'string'
+          ? d.instagramUsername
+          : DEFAULT_STORE_SETTINGS.instagramUsername
+      ),
+      instagramDisplayName: String(
+        d.instagramDisplayName || DEFAULT_STORE_SETTINGS.instagramDisplayName
+      ),
+      showInstagram: d.showInstagram !== false,
       businessAddress: String(d.businessAddress ?? DEFAULT_STORE_SETTINGS.businessAddress),
       businessHours: String(d.businessHours ?? DEFAULT_STORE_SETTINGS.businessHours),
       announcementText: String(d.announcementText ?? DEFAULT_STORE_SETTINGS.announcementText),
@@ -2874,6 +2889,13 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<void> 
       settings.whatsappPrefill || DEFAULT_STORE_SETTINGS.whatsappPrefill,
       240
     ),
+    instagramUrl: clampString(getSafeInstagramUrl(settings.instagramUrl), 300),
+    instagramUsername: clampString(normalizeInstagramUsername(settings.instagramUsername), 60),
+    instagramDisplayName: clampString(
+      settings.instagramDisplayName || DEFAULT_INSTAGRAM_DISPLAY_NAME,
+      80
+    ),
+    showInstagram: settings.showInstagram !== false,
     businessAddress: clampString(settings.businessAddress || '', 200),
     businessHours: clampString(settings.businessHours || '', 80),
     announcementText: clampString(settings.announcementText || '', 180),
@@ -2896,7 +2918,7 @@ export async function saveStoreSettings(settings: StoreSettings): Promise<void> 
     'Update Store Settings',
     'settings',
     'store',
-    `WhatsApp: ${cleanSettings.whatsappNumber}`
+    `WhatsApp: ${cleanSettings.whatsappNumber} · Instagram: ${cleanSettings.instagramUsername}`
   );
 }
 
@@ -3761,6 +3783,20 @@ export function subscribeStorefrontLive(handlers: StorefrontLiveHandlers): () =>
           supportEmail: String(d.supportEmail || DEFAULT_STORE_SETTINGS.supportEmail),
           whatsappNumber: String(d.whatsappNumber || DEFAULT_STORE_SETTINGS.whatsappNumber),
           whatsappPrefill: String(d.whatsappPrefill || DEFAULT_STORE_SETTINGS.whatsappPrefill),
+          instagramUrl: getSafeInstagramUrl(
+            typeof d.instagramUrl === 'string'
+              ? d.instagramUrl
+              : DEFAULT_STORE_SETTINGS.instagramUrl
+          ),
+          instagramUsername: normalizeInstagramUsername(
+            typeof d.instagramUsername === 'string'
+              ? d.instagramUsername
+              : DEFAULT_STORE_SETTINGS.instagramUsername
+          ),
+          instagramDisplayName: String(
+            d.instagramDisplayName || DEFAULT_STORE_SETTINGS.instagramDisplayName
+          ),
+          showInstagram: d.showInstagram !== false,
           businessAddress: String(d.businessAddress ?? DEFAULT_STORE_SETTINGS.businessAddress),
           businessHours: String(d.businessHours ?? DEFAULT_STORE_SETTINGS.businessHours),
           announcementText: String(d.announcementText ?? DEFAULT_STORE_SETTINGS.announcementText),

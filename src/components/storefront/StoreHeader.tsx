@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Heart,
+  Instagram,
   LayoutGrid,
   Menu,
   Search,
@@ -13,6 +14,8 @@ import { RIVO_LOGO_IMAGE } from '../../data/defaultCatalog';
 import {
   DemoWebsiteItem,
   formatInr,
+  getSafeInstagramUrl,
+  normalizeInstagramUsername,
   RivoCategoryItem,
   RivoProduct,
   StoreSettings,
@@ -80,6 +83,7 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
   const navStripItems = useMemo(
     () => [
       { label: 'Home', path: '/' },
+      { label: 'Gaming IDs & Deals', path: '/gaming-marketplace' },
       { label: 'Jerseys Shop', path: '/jerseys' },
       { label: 'All Categories', path: '/categories' },
       { label: 'All Products', path: '/products' },
@@ -97,6 +101,9 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
     setSearchFocused(false);
     onNavigate(path);
   };
+
+  const instagramUrl = getSafeInstagramUrl(settings.instagramUrl);
+  const instagramUsername = normalizeInstagramUsername(settings.instagramUsername);
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md">
@@ -121,6 +128,21 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
               >
                 Help Center
               </a>
+              {settings.showInstagram !== false && (
+                <>
+                  <span className="h-3 w-px bg-slate-700" aria-hidden="true" />
+                  <a
+                    href={instagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Follow ${instagramUsername} on Instagram`}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-300 transition-colors hover:text-pink-400"
+                  >
+                    <Instagram className="h-3.5 w-3.5 text-pink-400" />
+                    <span>{instagramUsername}</span>
+                  </a>
+                </>
+              )}
               <span className="h-3 w-px bg-slate-700" aria-hidden="true" />
               <span className="whitespace-nowrap font-mono text-[11px] font-medium text-sky-400">
                 INR (₹)
@@ -437,6 +459,17 @@ export const StoreHeader: React.FC<StoreHeaderProps> = ({
             >
               Contact Us
             </a>
+            {settings.showInstagram !== false && (
+              <a
+                href={instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="col-span-2 flex items-center justify-center gap-2 rounded-lg border border-pink-200 bg-pink-50 px-3 py-2.5 text-xs font-bold text-pink-800"
+              >
+                <Instagram className="h-4 w-4 text-pink-600" />
+                <span>Follow Us on Instagram ({instagramUsername})</span>
+              </a>
+            )}
             {isAdmin && (
               <a
                 href="/admin"

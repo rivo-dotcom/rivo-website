@@ -5,6 +5,7 @@ import {
   CreditCard,
   ExternalLink,
   FolderTree,
+  Gamepad2,
   Globe,
   Image as ImageIcon,
   IndianRupee,
@@ -21,6 +22,20 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { DEFAULT_GAMING_CATEGORIES } from '../../data/defaultGaming';
+import {
+  ensureGamingCategoriesSeeded,
+  subscribeAdminGamingOrders,
+  subscribeAdminGamingPayments,
+  subscribeGamingCategoriesLive,
+  subscribeGamingListingsLive,
+} from '../../lib/gamingFirebase';
+import {
+  GamingCategory,
+  GamingListing,
+  GamingOrder,
+  GamingPayment,
+} from '../../types/gaming';
 import { RIVO_LOGO_IMAGE } from '../../data/defaultCatalog';
 import {
   ADMIN_EMAIL,
@@ -89,6 +104,7 @@ import {
   AdminSupportInbox,
 } from './AdminSupportAndSettings';
 
+import { AdminGamingManager } from './AdminGamingManager';
 import { FirebaseStatusBanner } from '../FirebaseStatusBanner';
 
 interface AdminShellProps {
@@ -102,6 +118,7 @@ interface AdminShellProps {
 
 type AdminTab =
   | 'overview'
+  | 'gaming'
   | 'categories'
   | 'products'
   | 'plans'
@@ -148,10 +165,15 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const [banners, setBanners] = useState<PromoBanner[]>([]);
   const [admins, setAdmins] = useState<AdminRecord[]>([]);
   const [logs, setLogs] = useState<AdminLogEntry[]>([]);
+  const [gamingCategories, setGamingCategories] = useState<GamingCategory[]>(DEFAULT_GAMING_CATEGORIES);
+  const [gamingListings, setGamingListings] = useState<GamingListing[]>([]);
+  const [gamingOrders, setGamingOrders] = useState<GamingOrder[]>([]);
+  const [gamingPayments, setGamingPayments] = useState<GamingPayment[]>([]);
 
   useEffect(() => {
     if (!isLocalBackupMode && user) {
       void ensureStarterCatalogBootstrapped();
+      void ensureGamingCategoriesSeeded();
     }
     const onErr = (err: Error) => setSyncError(err.message);
     const unsubs = [
@@ -171,6 +193,10 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       subscribeAdminInquiries(setInquiries, onErr),
       subscribeAdminBanners(setBanners, onErr),
       subscribeAdminLogs(setLogs, onErr),
+      subscribeGamingCategoriesLive(setGamingCategories, true),
+      subscribeGamingListingsLive(setGamingListings, true),
+      subscribeAdminGamingOrders(setGamingOrders, onErr),
+      subscribeAdminGamingPayments(setGamingPayments, onErr),
     ];
     if (isOwner) {
       unsubs.push(subscribeAdminRecords(setAdmins, onErr));
@@ -178,8 +204,13 @@ export const AdminShell: React.FC<AdminShellProps> = ({
     return () => unsubs.forEach((u) => u());
   }, [isOwner, isLocalBackupMode, user]);
 
+  const pendingGamingOrderCount = gamingOrders.filter(
+    (o) => o.paymentStatus === 'Pending' || o.paymentStatus === 'Verification Pending'
+  ).length;
+
   const navItems: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
     { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
+    { id: 'gaming', label: 'Gaming Marketplace', icon: Gamepad2, badge: pendingGamingOrderCount },
     { id: 'categories', label: 'Category Management', icon: FolderTree },
     { id: 'products', label: 'Product Management', icon: Package },
     { id: 'plans', label: 'Plan Management', icon: Layers },
@@ -328,6 +359,15 @@ export const AdminShell: React.FC<AdminShellProps> = ({
               users={users}
               tickets={tickets}
               onNavigateTab={(t) => setActiveTab(t as AdminTab)}
+            />
+          )}
+          {activeTab === 'gaming' && (
+            <AdminGamingManager
+              categories={gamingCategories}
+              listings={gamingListings}
+              orders={gamingOrders}
+              payments={gamingPayments}
+              settings={settings}
             />
           )}
           {activeTab === 'orders' && (

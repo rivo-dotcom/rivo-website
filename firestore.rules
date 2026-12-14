@@ -121,6 +121,45 @@ service cloud.firestore {
         data.folder is string && data.folder in ['category', 'product', 'banner', 'plan', 'general'];
     }
 
+    function isValidStoreSettings(data) {
+      return (!('storeName' in data) || (data.storeName is string && data.storeName.size() <= 60)) &&
+        (!('instagramUrl' in data) || (data.instagramUrl is string && data.instagramUrl.size() <= 300 && data.instagramUrl.matches('^https?://.+'))) &&
+        (!('instagramUsername' in data) || (data.instagramUsername is string && data.instagramUsername.size() <= 60)) &&
+        (!('instagramDisplayName' in data) || (data.instagramDisplayName is string && data.instagramDisplayName.size() <= 80)) &&
+        (!('showInstagram' in data) || data.showInstagram is bool);
+    }
+
+    function isValidGamingListingStatus(status) {
+      return status is string && status in ['available', 'reserved', 'sold'];
+    }
+
+    function isValidGamingPaymentStatus(status) {
+      return status is string && status in ['Pending', 'Verification Pending', 'Paid', 'Failed', 'Refunded'];
+    }
+
+    function isValidGamingOrderStatus(status) {
+      return status is string && status in ['Pending', 'Payment Verified', 'Delivered', 'Failed', 'Cancelled'];
+    }
+
+    function isValidGamingCategory(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 80 &&
+        data.active is bool &&
+        (!('sortOrder' in data) || data.sortOrder is int || data.sortOrder is float);
+    }
+
+    function isValidGamingProduct(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.categorySlug is string && data.categorySlug.size() >= 2 && data.categorySlug.size() <= 80 &&
+        (data.priceInr is int || data.priceInr is float) &&
+        data.priceInr > 0 && data.priceInr <= 5000000 &&
+        isValidGamingListingStatus(data.status) &&
+        data.active is bool &&
+        !('password' in data) &&
+        !('credentials' in data) &&
+        !('accessCredential' in data);
+    }
+
     // ------------------------------------------------------------------
     // Collection: users (Customer profiles & wishlist — strictly self or admin)
     // ------------------------------------------------------------------
@@ -451,14 +490,14 @@ service cloud.firestore {
     match /websiteSettings/{settingId} {
       allow get: if isPrimaryOwner() || settingId in ['main', 'store', 'catalogMeta'];
       allow list: if isPrimaryOwner();
-      allow create, update: if isAdmin() && settingId in ['main', 'store', 'catalogMeta'];
+      allow create, update: if isAdmin() && settingId in ['main', 'store', 'catalogMeta'] && isValidStoreSettings(incoming());
       allow delete: if isPrimaryOwner();
     }
 
     match /settings/{settingId} {
       allow get: if isPrimaryOwner() || settingId in ['main', 'store', 'catalogMeta'];
       allow list: if isPrimaryOwner();
-      allow create, update: if isAdmin() && settingId in ['main', 'store', 'catalogMeta'];
+      allow create, update: if isAdmin() && settingId in ['main', 'store', 'catalogMeta'] && isValidStoreSettings(incoming());
       allow delete: if isPrimaryOwner();
     }
 
@@ -472,6 +511,198 @@ service cloud.firestore {
         incoming().action is string && incoming().action.size() >= 2 && incoming().action.size() <= 120 &&
         incoming().actorEmail is string && incoming().actorEmail.size() >= 5 && incoming().actorEmail.size() <= 120;
       allow update, delete: if isPrimaryOwner();
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: gamingCategories (Gaming Marketplace categories — Admin write only)
+    // ------------------------------------------------------------------
+    match /gamingCategories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+      allow create, update: if isAdmin() && isValidId(categoryId) && isValidGamingCategory(incoming());
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: gamingProducts (Public listings — NEVER contains passwords)
+    // Supports Admin CRUD + atomic buyer reservation/purchase status lock
+    // ------------------------------------------------------------------
+    match /gamingProducts/{listingId} {
+      allow get: if isValidId(listingId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isAdmin() && isValidId(listingId) && isValidGamingProduct(incoming());
+
+      allow update: if (isAdmin() && isValidId(listingId) && isValidGamingProduct(incoming())) || (
+        isSignedIn() &&
+        isValidId(listingId) &&
+        existing().active == true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status',
+          'reservedByUid',
+          'reservedUntilMs',
+          'soldToUid',
+          'soldOrderId',
+          'updatedAt'
+        ]) &&
+        (
+          // Reserve an available listing (or reclaim expired reservation)
+          (
+            (existing().status == 'available' || (existing().status == 'reserved' && existing().reservedUntilMs < request.time.toMillis())) &&
+            incoming().status == 'reserved' &&
+            incoming().reservedByUid == request.auth.uid
+          ) ||
+          // Release own reservation back to available on cancel/failure
+          (
+            existing().status == 'reserved' &&
+            existing().reservedByUid == request.auth.uid &&
+            incoming().status == 'available'
+          ) ||
+          // Finalize own reserved listing as sold after backend payment verification
+          (
+            existing().status == 'reserved' &&
+            existing().reservedByUid == request.auth.uid &&
+            incoming().status == 'sold' &&
+            incoming().soldToUid == request.auth.uid &&
+            incoming().soldOrderId is string && incoming().soldOrderId.size() >= 5
+          )
+        )
+      );
+
+      allow delete: if isAdmin() && isValidId(listingId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: gamingProductImages (Multi-photo gallery for gaming listings)
+    // ------------------------------------------------------------------
+    match /gamingProductImages/{imageId} {
+      allow get: if isValidId(imageId);
+      allow list: if true;
+      allow create, update: if isAdmin() &&
+        isValidId(imageId) &&
+        incoming().listingId is string && incoming().listingId.size() >= 2 && incoming().listingId.size() <= 128 &&
+        incoming().url is string && incoming().url.size() >= 5 && incoming().url.size() <= 250000;
+      allow delete: if isAdmin() && isValidId(imageId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: gamingOrders (Separate Gaming Marketplace Orders)
+    // ------------------------------------------------------------------
+    match /gamingOrders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(orderId) &&
+        isSignedIn() &&
+        incoming().userId == request.auth.uid &&
+        incoming().orderCode is string && incoming().orderCode.matches('^RIVO-GM-[A-Z0-9]{4,12}$') &&
+        incoming().listingId is string && incoming().listingId.size() >= 2 && incoming().listingId.size() <= 128 &&
+        (incoming().totalInr is int || incoming().totalInr is float) && incoming().totalInr > 0 && incoming().totalInr <= 5000000 &&
+        incoming().paymentStatus in ['Pending', 'Verification Pending'] &&
+        incoming().orderStatus == 'Pending' &&
+        incoming().verifiedByServer == false &&
+        incoming().deliveryReleased == false;
+
+      allow update: if (
+        isAdmin() &&
+        isValidId(orderId) &&
+        isValidGamingPaymentStatus(incoming().paymentStatus) &&
+        isValidGamingOrderStatus(incoming().orderStatus)
+      ) || (
+        isSignedIn() &&
+        isValidId(orderId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().listingId == existing().listingId &&
+        incoming().orderCode == existing().orderCode &&
+        incoming().totalInr == existing().totalInr &&
+        (
+          // Mark own pending order as Failed or Cancelled
+          (
+            existing().paymentStatus in ['Pending', 'Verification Pending'] &&
+            incoming().paymentStatus == 'Failed' &&
+            incoming().orderStatus in ['Failed', 'Cancelled'] &&
+            incoming().verifiedByServer == false &&
+            incoming().deliveryReleased == false
+          ) ||
+          // Finalize own order with server-verified Razorpay payment & signed delivery grant
+          (
+            existing().paymentStatus == 'Pending' &&
+            incoming().paymentStatus == 'Paid' &&
+            incoming().orderStatus in ['Payment Verified', 'Delivered'] &&
+            incoming().verifiedByServer == true &&
+            incoming().razorpayPaymentId is string && incoming().razorpayPaymentId.size() >= 8 &&
+            incoming().deliveryGrantToken is string && incoming().deliveryGrantToken.size() >= 40
+          )
+        )
+      );
+
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: gamingPayments (Separate Gaming Payment Ledger)
+    // ------------------------------------------------------------------
+    match /gamingPayments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(paymentId) &&
+        isSignedIn() &&
+        (isAdmin() || incoming().userId == request.auth.uid) &&
+        incoming().orderId is string && incoming().orderId.size() >= 2 &&
+        (incoming().amountInr is int || incoming().amountInr is float) && incoming().amountInr > 0 &&
+        isValidGamingPaymentStatus(incoming().status);
+
+      allow update, delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: gamingDeliveries (AES-256-GCM Encrypted Delivery Vault)
+    // Strictly Admin OR verified buyer after release; payload immutable to non-admins
+    // ------------------------------------------------------------------
+    match /gamingDeliveries/{deliveryId} {
+      allow get: if isValidId(deliveryId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().buyerUid == request.auth.uid && existing().released == true)
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && existing().buyerUid == request.auth.uid && existing().released == true
+      );
+
+      allow create: if isAdmin() &&
+        isValidId(deliveryId) &&
+        incoming().listingId is string && incoming().listingId.size() >= 2 &&
+        incoming().encryptedPayload is map;
+
+      allow update: if (isAdmin() && isValidId(deliveryId)) || (
+        isSignedIn() &&
+        isValidId(deliveryId) &&
+        existing().released == false &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'buyerUid',
+          'orderId',
+          'orderCode',
+          'released',
+          'deliveryGrantToken',
+          'updatedAt'
+        ]) &&
+        incoming().buyerUid == request.auth.uid &&
+        incoming().released == true &&
+        incoming().deliveryGrantToken is string && incoming().deliveryGrantToken.size() >= 40
+      ) || (
+        isSignedIn() &&
+        isValidId(deliveryId) &&
+        existing().buyerUid == request.auth.uid &&
+        existing().released == true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'viewCount',
+          'lastAccessedAt',
+          'updatedAt'
+        ])
+      );
+
+      allow delete: if isAdmin() && isValidId(deliveryId);
     }
   }
 }

@@ -238,12 +238,16 @@
     },
     "StoreSettings": {
       "title": "StoreSettings",
-      "description": "Global storefront content, hero banner, contact details, and bootstrap state.",
+      "description": "Global storefront content, hero banner, contact details, official Instagram profile, and bootstrap state.",
       "type": "object",
       "properties": {
         "storeName": { "type": "string", "maxLength": 60 },
         "heroHeadline": { "type": "string", "maxLength": 140 },
         "heroSubtitle": { "type": "string", "maxLength": 360 },
+        "instagramUrl": { "type": "string", "maxLength": 300, "pattern": "^https?://.+" },
+        "instagramUsername": { "type": "string", "maxLength": 60 },
+        "instagramDisplayName": { "type": "string", "maxLength": 80 },
+        "showInstagram": { "type": "boolean" },
         "acceptingOrders": { "type": "boolean" }
       }
     },
@@ -277,6 +281,91 @@
         "actorEmail": { "type": "string", "minLength": 5, "maxLength": 120 }
       },
       "required": ["action", "actorEmail"]
+    },
+    "GamingCategory": {
+      "title": "GamingCategory",
+      "description": "Gaming Marketplace category (Free Fire IDs, BGMI IDs, Mobile Gaming IDs, etc.).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 600 },
+        "imageUrl": { "type": "string", "maxLength": 250000 },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" }
+      },
+      "required": ["name", "slug", "active", "sortOrder"]
+    },
+    "GamingProduct": {
+      "title": "GamingProduct",
+      "description": "Public gaming marketplace listing with pricing, specs, included items, and availability lock. Never contains credentials.",
+      "type": "object",
+      "properties": {
+        "categorySlug": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "categoryName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "regularPriceInr": { "type": "number" },
+        "priceInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["available", "reserved", "sold"] },
+        "featured": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "hasEncryptedDelivery": { "type": "boolean" },
+        "legalTransferAttested": { "type": "boolean" }
+      },
+      "required": ["categorySlug", "title", "priceInr", "status", "active"]
+    },
+    "GamingProductImage": {
+      "title": "GamingProductImage",
+      "description": "Individual gallery photo uploaded for a gaming listing.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "url": { "type": "string", "minLength": 5, "maxLength": 250000 },
+        "sortOrder": { "type": "number" }
+      },
+      "required": ["listingId", "url", "sortOrder"]
+    },
+    "GamingOrder": {
+      "title": "GamingOrder",
+      "description": "Dedicated Gaming Marketplace order with invoice receipt and server verification status.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "pattern": "^RIVO-GM-[A-Z0-9]{4,12}$", "maxLength": 24 },
+        "receiptNumber": { "type": "string", "maxLength": 40 },
+        "listingId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "totalInr": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Pending", "Verification Pending", "Paid", "Failed", "Refunded"] },
+        "orderStatus": { "type": "string", "enum": ["Pending", "Payment Verified", "Delivered", "Failed", "Cancelled"] }
+      },
+      "required": ["orderCode", "listingId", "userId", "totalInr", "paymentStatus", "orderStatus"]
+    },
+    "GamingPayment": {
+      "title": "GamingPayment",
+      "description": "Dedicated Gaming Marketplace payment transaction ledger.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "orderCode": { "type": "string", "maxLength": 24 },
+        "userId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "amountInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Verification Pending", "Paid", "Failed", "Refunded"] }
+      },
+      "required": ["orderId", "orderCode", "userId", "amountInr", "status"]
+    },
+    "GamingDelivery": {
+      "title": "GamingDelivery",
+      "description": "AES-256-GCM encrypted digital delivery vault strictly isolated to Admins and verified buyer.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "buyerUid": { "type": "string", "maxLength": 128 },
+        "released": { "type": "boolean" },
+        "encryptedPayload": { "type": "object" }
+      },
+      "required": ["listingId", "released", "encryptedPayload"]
     }
   },
   "firestore": {
@@ -299,6 +388,12 @@
     "/websiteSettings/{settingId}": { "schema": { "$ref": "#/entities/StoreSettings" }, "description": "Alternate store settings path; public read, admin write." },
     "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Customer profiles; self or admin only." },
     "/admins/{adminUid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Delegated admin roles; owner managed." },
-    "/adminLogs/{logId}": { "schema": { "$ref": "#/entities/AdminLog" }, "description": "Immutable admin audit logs; admin read/create." }
+    "/adminLogs/{logId}": { "schema": { "$ref": "#/entities/AdminLog" }, "description": "Immutable admin audit logs; admin read/create." },
+    "/gamingCategories/{categoryId}": { "schema": { "$ref": "#/entities/GamingCategory" }, "description": "Gaming Marketplace categories; active publicly readable, admin CRUD." },
+    "/gamingProducts/{listingId}": { "schema": { "$ref": "#/entities/GamingProduct" }, "description": "Gaming Marketplace listings; active publicly readable, admin CRUD + atomic checkout reservation." },
+    "/gamingProductImages/{imageId}": { "schema": { "$ref": "#/entities/GamingProductImage" }, "description": "Gallery photos for gaming listings; publicly readable, admin CRUD." },
+    "/gamingOrders/{orderId}": { "schema": { "$ref": "#/entities/GamingOrder" }, "description": "Gaming Marketplace orders; strictly owner or admin read, verified state transitions." },
+    "/gamingPayments/{paymentId}": { "schema": { "$ref": "#/entities/GamingPayment" }, "description": "Gaming Marketplace payments; strictly owner or admin read." },
+    "/gamingDeliveries/{deliveryId}": { "schema": { "$ref": "#/entities/GamingDelivery" }, "description": "AES-256-GCM encrypted digital deliveries; strictly admin or verified released buyer." }
   }
 }

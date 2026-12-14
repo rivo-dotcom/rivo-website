@@ -1,7 +1,13 @@
 import React from 'react';
-import { Mail, MessageCircle, ShieldCheck } from 'lucide-react';
+import { ExternalLink, Instagram, Mail, MessageCircle, ShieldCheck } from 'lucide-react';
 import { RIVO_LOGO_IMAGE } from '../../data/defaultCatalog';
-import { buildWhatsAppLink, StoreSettings } from '../../types/rivo';
+import {
+  buildWhatsAppLink,
+  DEFAULT_INSTAGRAM_DISPLAY_NAME,
+  getSafeInstagramUrl,
+  normalizeInstagramUsername,
+  StoreSettings,
+} from '../../types/rivo';
 
 interface StoreFooterProps {
   settings: StoreSettings;
@@ -16,6 +22,10 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ settings, onNavigate }
   };
 
   const waLink = buildWhatsAppLink(settings.whatsappNumber, settings.whatsappPrefill);
+  const instagramUrl = getSafeInstagramUrl(settings.instagramUrl);
+  const instagramUsername = normalizeInstagramUsername(settings.instagramUsername);
+  const instagramDisplayName =
+    settings.instagramDisplayName?.trim() || DEFAULT_INSTAGRAM_DISPLAY_NAME;
 
   return (
     <footer className="border-t border-slate-200 bg-slate-50 text-slate-600">
@@ -63,6 +73,20 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ settings, onNavigate }
                 <Mail className="h-4 w-4 text-sky-600" />
                 {settings.supportEmail}
               </a>
+              {settings.showInstagram !== false && (
+                <a
+                  href={instagramUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Follow ${instagramDisplayName} (${instagramUsername}) on Instagram`}
+                  className="inline-flex items-center gap-2 rounded-lg border border-pink-200 bg-gradient-to-r from-pink-50 to-purple-50 px-3.5 py-2 text-xs font-bold text-slate-900 transition-all hover:border-pink-400 hover:from-pink-600 hover:to-purple-600 hover:text-white"
+                >
+                  <Instagram className="h-4 w-4 shrink-0" />
+                  <span>Follow Us on Instagram</span>
+                  <span className="font-mono text-[11px] opacity-85">({instagramUsername})</span>
+                  <ExternalLink className="h-3 w-3 opacity-75" />
+                </a>
+              )}
             </div>
           </div>
 
@@ -93,8 +117,12 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ settings, onNavigate }
                 </a>
               </li>
               <li>
-                <a href="/gaming-ids" onClick={(e) => go(e, '/gaming-ids')} className="hover:text-sky-700">
-                  Gaming IDs
+                <a
+                  href="/gaming-marketplace"
+                  onClick={(e) => go(e, '/gaming-marketplace')}
+                  className="hover:text-sky-700"
+                >
+                  Gaming IDs &amp; Gaming Deals
                 </a>
               </li>
               <li>
@@ -206,9 +234,28 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ settings, onNavigate }
 
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-200 pt-7 text-xs text-slate-500 sm:flex-row sm:items-center">
           <p>© {new Date().getFullYear()} RIVO. All rights reserved. Prices listed in Indian Rupees (INR).</p>
-          <div className="flex items-center gap-2 text-slate-600">
-            <ShieldCheck className="h-4 w-4 text-sky-600" />
-            <span>Verified UPI, Bank Transfer &amp; Insured India Fulfillment</span>
+          <div className="flex flex-wrap items-center gap-4 text-slate-600">
+            {settings.showInstagram !== false && (
+              <a
+                href={instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${instagramDisplayName} on Instagram (${instagramUsername})`}
+                className="group inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-semibold text-slate-800 transition-colors hover:border-pink-400 hover:text-pink-600"
+              >
+                <span className="flex h-5 w-5 items-center justify-center rounded-md bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 text-white">
+                  <Instagram className="h-3.5 w-3.5" />
+                </span>
+                <span>{instagramDisplayName}</span>
+                <span className="font-mono text-[11px] text-slate-500 group-hover:text-pink-600">
+                  {instagramUsername}
+                </span>
+              </a>
+            )}
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-sky-600" />
+              <span>Verified UPI, Bank Transfer &amp; Insured India Fulfillment</span>
+            </div>
           </div>
         </div>
       </div>

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   Check,
   Database,
+  ExternalLink,
+  Instagram,
   Send,
   Shield,
   Trash2,
@@ -27,8 +29,13 @@ import {
   AdminLogEntry,
   AdminRecord,
   CustomerInquiry,
+  DEFAULT_INSTAGRAM_DISPLAY_NAME,
+  DEFAULT_INSTAGRAM_URL,
+  DEFAULT_INSTAGRAM_USERNAME,
+  getSafeInstagramUrl,
   INQUIRY_STATUSES,
   InquiryStatus,
+  normalizeInstagramUsername,
   PromoBanner,
   StoreSettings,
   SupportMessage,
@@ -260,14 +267,33 @@ export const AdminContentAndSettings: React.FC<{
   const [bPlacement, setBPlacement] = useState<'promo-left' | 'promo-right'>('promo-left');
   const [bImage, setBImage] = useState('/src/assets/images/rivo_promo_controller_dark_1797165503752.jpg');
 
+  const [urlError, setUrlError] = useState('');
+
   useEffect(() => {
     setDraft(settings);
   }, [settings]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    await saveStoreSettings(draft);
-    onSettingsUpdated(draft);
+    setUrlError('');
+    const rawIgUrl = (draft.instagramUrl || '').trim();
+    if (rawIgUrl && !/^https?:\/\/[^\s]+/i.test(rawIgUrl)) {
+      setUrlError('Please enter a valid Instagram URL starting with https://');
+      return;
+    }
+    const normalizedDraft: StoreSettings = {
+      ...draft,
+      instagramUrl: getSafeInstagramUrl(rawIgUrl || DEFAULT_INSTAGRAM_URL),
+      instagramUsername: normalizeInstagramUsername(
+        draft.instagramUsername || DEFAULT_INSTAGRAM_USERNAME
+      ),
+      instagramDisplayName:
+        draft.instagramDisplayName?.trim() || DEFAULT_INSTAGRAM_DISPLAY_NAME,
+      showInstagram: draft.showInstagram !== false,
+    };
+    await saveStoreSettings(normalizedDraft);
+    setDraft(normalizedDraft);
+    onSettingsUpdated(normalizedDraft);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
@@ -414,11 +440,101 @@ export const AdminContentAndSettings: React.FC<{
           </label>
         </div>
 
+        {/* Official Instagram Profile Settings */}
+        <div className="rounded-xl border border-pink-200 bg-gradient-to-br from-pink-50/50 via-white to-purple-50/40 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 text-white">
+                <Instagram className="h-4 w-4" />
+              </span>
+              <div>
+                <h3 className="font-display text-sm font-bold text-slate-950">
+                  Official Instagram Profile Settings
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Admin-only control for the Instagram profile shown on the homepage, header, footer, and contact page.
+                </p>
+              </div>
+            </div>
+
+            <a
+              href={getSafeInstagramUrl(draft.instagramUrl)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-pink-200 bg-white px-3 py-1.5 text-xs font-bold text-pink-700 transition-colors hover:border-pink-400 hover:bg-pink-50"
+            >
+              <span>Test Link</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+
+          {urlError && (
+            <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+              {urlError}
+            </p>
+          )}
+
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Instagram Display Name
+              </label>
+              <input
+                value={draft.instagramDisplayName ?? DEFAULT_INSTAGRAM_DISPLAY_NAME}
+                onChange={(e) => setDraft({ ...draft, instagramDisplayName: e.target.value })}
+                placeholder="RIVO Studio"
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Instagram Username
+              </label>
+              <input
+                value={draft.instagramUsername ?? DEFAULT_INSTAGRAM_USERNAME}
+                onChange={(e) => setDraft({ ...draft, instagramUsername: e.target.value })}
+                placeholder="@rivo.studioo"
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Instagram Profile URL
+              </label>
+              <input
+                type="url"
+                value={draft.instagramUrl ?? DEFAULT_INSTAGRAM_URL}
+                onChange={(e) => setDraft({ ...draft, instagramUrl: e.target.value })}
+                placeholder="https://www.instagram.com/rivo.studioo/"
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={draft.showInstagram !== false}
+                onChange={(e) => setDraft({ ...draft, showInstagram: e.target.checked })}
+              />
+              Show Official Instagram Profile Across Storefront
+            </label>
+            <span className="text-[11px] font-medium text-slate-500">
+              Live handle preview:{' '}
+              <strong className="text-slate-900">
+                {draft.instagramDisplayName?.trim() || DEFAULT_INSTAGRAM_DISPLAY_NAME}
+              </strong>{' '}
+              ({normalizeInstagramUsername(draft.instagramUsername)})
+            </span>
+          </div>
+        </div>
+
         <button
           type="submit"
           className="rounded-lg bg-sky-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-sky-700"
         >
-          Save Website Settings
+          Save Website &amp; Instagram Settings
         </button>
       </form>
 

@@ -1,9 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Copy,
   CreditCard,
+  Eye,
+  EyeOff,
+  FileText,
+  Gamepad2,
   Heart,
   LifeBuoy,
+  Lock,
   LogOut,
   Package,
   ShieldCheck,
@@ -24,18 +30,33 @@ import {
   signOutUser,
 } from '../../lib/firebase';
 import {
+  decryptVerifiedGamingDelivery,
+  fetchCustomerGamingDeliveries,
+  fetchCustomerGamingOrders,
+} from '../../lib/gamingFirebase';
+import {
+  DecryptedGamingDelivery,
+  GamingDeliveryVault,
+  GamingOrder,
+} from '../../types/gaming';
+import {
+  DEFAULT_STORE_SETTINGS,
   formatInr,
   PaymentTransaction,
   RivoOrder,
   RivoProduct,
+  StoreSettings,
   SupportTicket,
   UserProfile,
 } from '../../types/rivo';
+import { GamingInvoiceModal } from '../gaming/GamingInvoiceModal';
 
 interface CustomerAccountPageProps {
   user: User | null;
   profile: UserProfile | null;
   products: RivoProduct[];
+  settings?: StoreSettings;
+  initialTab?: string;
   wishlistIds: string[];
   isAdmin?: boolean;
   onToggleWishlist: (productId: string) => void;
@@ -50,6 +71,8 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   user,
   profile,
   products,
+  settings = DEFAULT_STORE_SETTINGS,
+  initialTab = '',
   wishlistIds,
   isAdmin = false,
   onToggleWishlist,
@@ -65,11 +88,34 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   const [authInfo, setAuthInfo] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
 
-  const [tab, setTab] = useState<'orders' | 'payments' | 'wishlist' | 'tickets' | 'profile'>('orders');
+  const [tab, setTab] = useState<
+    'gaming-purchases' | 'orders' | 'payments' | 'wishlist' | 'tickets' | 'profile'
+  >(() => {
+    if (initialTab === 'gaming-purchases') return 'gaming-purchases';
+    if (initialTab === 'wishlist') return 'wishlist';
+    if (initialTab === 'payments') return 'payments';
+    if (initialTab === 'tickets') return 'tickets';
+    if (initialTab === 'profile') return 'profile';
+    return 'orders';
+  });
   const [orders, setOrders] = useState<RivoOrder[]>([]);
+  const [gamingOrders, setGamingOrders] = useState<GamingOrder[]>([]);
+  const [gamingDeliveries, setGamingDeliveries] = useState<GamingDeliveryVault[]>([]);
+  const [revealedDeliveries, setRevealedDeliveries] = useState<
+    Record<string, DecryptedGamingDelivery>
+  >({});
+  const [decryptingId, setDecryptingId] = useState<string | null>(null);
+  const [decryptError, setDecryptError] = useState<Record<string, string>>({});
+  const [copiedField, setCopiedField] = useState('');
+  const [invoiceOrder, setInvoiceOrder] = useState<GamingOrder | null>(null);
   const [payments, setPayments] = useState<PaymentTransaction[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loadingData, setLoadingData] = useState(false);
+
+  useEffect(() => {
+    if (initialTab === 'gaming-purchases') setTab('gaming-purchases');
+    else if (initialTab === 'wishlist') setTab('wishlist');
+  }, [initialTab]);
 
   const [editProfile, setEditProfile] = useState<UserProfile>({
     uid: '',
@@ -91,6 +137,9 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   useEffect(() => {
     if (!user) {
       setOrders([]);
+      setGamingOrders([]);
+      setGamingDeliveries([]);
+      setRevealedDeliveries({});
       setPayments([]);
       setTickets([]);
       return;
@@ -100,14 +149,64 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
       fetchCustomerOrders(user.uid),
       fetchCustomerPayments(user.uid),
       fetchCustomerTickets(user.uid),
+      fetchCustomerGamingOrders(user.uid),
+      fetchCustomerGamingDeliveries(user.uid),
     ])
-      .then(([ord, pay, tkt]) => {
+      .then(([ord, pay, tkt, gOrd, gDel]) => {
         setOrders(ord);
         setPayments(pay);
         setTickets(tkt);
+        setGamingOrders(gOrd);
+        setGamingDeliveries(gDel);
       })
       .finally(() => setLoadingData(false));
   }, [user]);
+
+  const handleRevealDelivery = async (order: GamingOrder) => {
+    if (revealedDeliveries[order.id]) {
+      setRevealedDeliveries((prev) => {
+        const next = { ...prev };
+        delete next[order.id];
+        return next;
+      });
+      return;
+    }
+    const vault = gamingDeliveries.find(
+      (v) => v.listingId === order.listingId || v.orderId === order.id
+    );
+    if (!vault) {
+      setDecryptError((prev) => ({
+        ...prev,
+        [order.id]:
+          'Encrypted delivery vault is being prepared by the admin or has not been attached yet.',
+      }));
+      return;
+    }
+    setDecryptError((prev) => ({ ...prev, [order.id]: '' }));
+    setDecryptingId(order.id);
+    try {
+      const decrypted = await decryptVerifiedGamingDelivery({ order, vault });
+      setRevealedDeliveries((prev) => ({ ...prev, [order.id]: decrypted }));
+    } catch (err) {
+      setDecryptError((prev) => ({
+        ...prev,
+        [order.id]:
+          err instanceof Error ? err.message : 'Could not verify and decrypt delivery details.',
+      }));
+    } finally {
+      setDecryptingId(null);
+    }
+  };
+
+  const copySecureValue = async (key: string, val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      setCopiedField(key);
+      setTimeout(() => setCopiedField(''), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -335,7 +434,8 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
       <div className="mt-6 flex flex-wrap gap-2">
         {(
           [
-            ['orders', `My Orders (${orders.length})`, Package],
+            ['gaming-purchases', `My Purchases (${gamingOrders.length})`, Gamepad2],
+            ['orders', `Store Orders (${orders.length})`, Package],
             ['payments', `Payments (${payments.length})`, CreditCard],
             ['wishlist', `Wishlist (${wishlistProducts.length})`, Heart],
             ['tickets', `Support Tickets (${tickets.length})`, LifeBuoy],
@@ -360,6 +460,236 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
 
       {/* Tab Content */}
       <div className="mt-6">
+        {tab === 'gaming-purchases' && (
+          <div className="space-y-4">
+            {loadingData ? (
+              <p className="text-sm text-slate-500">Loading your gaming purchases...</p>
+            ) : gamingOrders.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-10 text-center">
+                <Gamepad2 className="mx-auto h-10 w-10 text-slate-400" />
+                <p className="mt-3 font-display text-lg font-bold text-slate-950">
+                  No Gaming Marketplace Purchases Yet
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  Verified purchases from Gaming IDs &amp; Gaming Deals appear here with printable invoices and AES-256-GCM encrypted delivery access.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/gaming-marketplace')}
+                  className="mt-4 rounded-lg bg-slate-950 px-5 py-2.5 text-xs font-bold text-white hover:bg-sky-600"
+                >
+                  Browse Gaming IDs &amp; Gaming Deals
+                </button>
+              </div>
+            ) : (
+              gamingOrders.map((ord) => {
+                const decrypted = revealedDeliveries[ord.id];
+                const isPaidDelivered = ord.paymentStatus === 'Paid' && ord.deliveryReleased;
+                const vault = gamingDeliveries.find(
+                  (v) => v.listingId === ord.listingId || v.orderId === ord.id
+                );
+
+                return (
+                  <div
+                    key={ord.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+                      <div className="flex items-start gap-3.5">
+                        {ord.listingImageUrl && (
+                          <img
+                            src={ord.listingImageUrl}
+                            alt={ord.listingTitle}
+                            referrerPolicy="no-referrer"
+                            className="h-16 w-20 shrink-0 rounded-xl border border-slate-200 object-cover"
+                          />
+                        )}
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-sky-700">
+                              {ord.orderCode}
+                            </span>
+                            {ord.receiptNumber && (
+                              <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                                {ord.receiptNumber}
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="mt-1 font-display text-base font-extrabold text-slate-950">
+                            {ord.listingTitle}
+                          </h3>
+                          <p className="text-xs text-slate-500">
+                            {ord.categoryName} ·{' '}
+                            {new Date(ord.createdAtMs).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-left sm:text-right">
+                        <p className="font-display text-lg font-black text-slate-950 tabular-nums">
+                          {formatInr(ord.totalInr)}
+                        </p>
+                        <p className="text-xs font-bold">
+                          <span
+                            className={
+                              ord.paymentStatus === 'Paid'
+                                ? 'text-emerald-700'
+                                : ord.paymentStatus === 'Failed' || ord.paymentStatus === 'Refunded'
+                                  ? 'text-rose-600'
+                                  : 'text-amber-600'
+                            }
+                          >
+                            {ord.paymentStatus}
+                          </span>{' '}
+                          · <span className="text-slate-600">{ord.orderStatus}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-500">{ord.paymentMethod}</p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                      {isPaidDelivered ? (
+                        <button
+                          type="button"
+                          disabled={decryptingId === ord.id}
+                          onClick={() => void handleRevealDelivery(ord)}
+                          className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-sky-600 disabled:opacity-60"
+                        >
+                          {decrypted ? (
+                            <>
+                              <EyeOff className="h-4 w-4" /> Hide Secure Delivery
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="h-4 w-4 text-sky-300" />
+                              {decryptingId === ord.id
+                                ? 'Decrypting Vault...'
+                                : 'Reveal Secure Delivery'}
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+                          <ShieldCheck className="h-4 w-4" />
+                          Delivery unlocks automatically once payment is verified
+                        </span>
+                      )}
+
+                      {ord.paymentStatus === 'Paid' && (
+                        <button
+                          type="button"
+                          onClick={() => setInvoiceOrder(ord)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 hover:border-sky-600 hover:text-sky-700"
+                        >
+                          <FileText className="h-4 w-4 text-sky-600" />
+                          Invoice / Receipt
+                        </button>
+                      )}
+                    </div>
+
+                    {decryptError[ord.id] && (
+                      <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700">
+                        {decryptError[ord.id]}
+                      </div>
+                    )}
+
+                    {/* Decrypted Delivery Panel (In-Memory Only — Never Stored in Browser Storage) */}
+                    {decrypted && (
+                      <div className="mt-4 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-2">
+                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-900">
+                            <Eye className="h-4 w-4 text-emerald-700" />
+                            Verified Encrypted Delivery Unlocked (Session Memory Only)
+                          </span>
+                          {vault && (
+                            <span className="font-mono text-[10px] text-emerald-800">
+                              AES-256-GCM · Views: {(vault.viewCount || 0) + 1}
+                            </span>
+                          )}
+                        </div>
+
+                        {decrypted.accountIdentifier && (
+                          <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold text-slate-500 uppercase">
+                                Account / Transfer Identifier
+                              </p>
+                              <p className="truncate font-mono text-xs font-bold text-slate-950">
+                                {decrypted.accountIdentifier}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copySecureValue(`${ord.id}-id`, decrypted.accountIdentifier)
+                              }
+                              className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-sky-500"
+                            >
+                              <Copy className="h-3 w-3" />
+                              {copiedField === `${ord.id}-id` ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                        )}
+
+                        {decrypted.accessCredential && (
+                          <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-bold text-slate-500 uppercase">
+                                Secure Access / Transfer Key
+                              </p>
+                              <p className="truncate font-mono text-xs font-bold text-slate-950">
+                                {decrypted.accessCredential}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copySecureValue(`${ord.id}-cred`, decrypted.accessCredential)
+                              }
+                              className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 px-2 py-1 text-[11px] font-bold text-slate-700 hover:border-sky-500"
+                            >
+                              <Copy className="h-3 w-3" />
+                              {copiedField === `${ord.id}-cred` ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                        )}
+
+                        {decrypted.recoveryNotes && (
+                          <div className="rounded-lg border border-emerald-200 bg-white px-3 py-2">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase">
+                              Recovery &amp; Security Notes
+                            </p>
+                            <p className="mt-0.5 whitespace-pre-wrap text-slate-800">
+                              {decrypted.recoveryNotes}
+                            </p>
+                          </div>
+                        )}
+
+                        {decrypted.transferSteps && (
+                          <div className="rounded-lg border border-emerald-200 bg-white px-3 py-2">
+                            <p className="text-[10px] font-bold text-slate-500 uppercase">
+                              Official Transfer Instructions
+                            </p>
+                            <p className="mt-0.5 whitespace-pre-wrap text-slate-800">
+                              {decrypted.transferSteps}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
         {tab === 'orders' && (
           <div className="space-y-4">
             {loadingData ? (
@@ -649,6 +979,14 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
           </form>
         )}
       </div>
+
+      {invoiceOrder && (
+        <GamingInvoiceModal
+          order={invoiceOrder}
+          settings={settings}
+          onClose={() => setInvoiceOrder(null)}
+        />
+      )}
     </div>
   );
 };

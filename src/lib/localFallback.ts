@@ -7,6 +7,14 @@ import {
   DEFAULT_REVIEWS,
   DEFAULT_SERVICES,
 } from '../data/defaultCatalog';
+import { DEFAULT_GAMING_CATEGORIES } from '../data/defaultGaming';
+import {
+  GamingCategory,
+  GamingListing,
+  GamingOrder,
+  GamingPayment,
+  GamingProductImage,
+} from '../types/gaming';
 import {
   AdminLogEntry,
   CouponItem,
@@ -170,7 +178,12 @@ export type LocalCollectionName =
   | 'inquiries'
   | 'banners'
   | 'users'
-  | 'adminLogs';
+  | 'adminLogs'
+  | 'gamingCategories'
+  | 'gamingProducts'
+  | 'gamingProductImages'
+  | 'gamingOrders'
+  | 'gamingPayments';
 
 function getDefaultCollection<T>(name: LocalCollectionName): T[] {
   switch (name) {
@@ -192,6 +205,8 @@ function getDefaultCollection<T>(name: LocalCollectionName): T[] {
       return DEFAULT_BANNERS as unknown as T[];
     case 'reviews':
       return DEFAULT_REVIEWS as unknown as T[];
+    case 'gamingCategories':
+      return DEFAULT_GAMING_CATEGORIES as unknown as T[];
     default:
       return [];
   }
@@ -302,4 +317,9 @@ export type LocalFallbackTypes = {
   banners: PromoBanner;
   users: UserProfile;
   adminLogs: AdminLogEntry;
+  gamingCategories: GamingCategory;
+  gamingProducts: GamingListing;
+  gamingProductImages: GamingProductImage;
+  gamingOrders: GamingOrder;
+  gamingPayments: GamingPayment;
 };

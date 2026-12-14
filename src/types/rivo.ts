@@ -316,6 +316,10 @@ export interface StoreSettings {
   supportEmail: string;
   whatsappNumber: string;
   whatsappPrefill: string;
+  instagramUrl: string;
+  instagramUsername: string;
+  instagramDisplayName: string;
+  showInstagram: boolean;
   businessAddress: string;
   businessHours: string;
   announcementText: string;
@@ -324,6 +328,10 @@ export interface StoreSettings {
   razorpayEnabled: boolean;
   freeShippingThresholdInr: number;
 }
+
+export const DEFAULT_INSTAGRAM_URL = 'https://www.instagram.com/rivo.studioo/';
+export const DEFAULT_INSTAGRAM_USERNAME = '@rivo.studioo';
+export const DEFAULT_INSTAGRAM_DISPLAY_NAME = 'RIVO Studio';
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   storeName: 'RIVO',
@@ -343,6 +351,10 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   supportEmail: 'aaravojha93@gmail.com',
   whatsappNumber: '+91 7462883981',
   whatsappPrefill: 'Hello RIVO Support, I need help regarding your products or services.',
+  instagramUrl: DEFAULT_INSTAGRAM_URL,
+  instagramUsername: DEFAULT_INSTAGRAM_USERNAME,
+  instagramDisplayName: DEFAULT_INSTAGRAM_DISPLAY_NAME,
+  showInstagram: true,
   businessAddress: 'India · Pan-India Digital Studio & Gaming Fulfillment',
   businessHours: 'Mon–Sun, 9:00 AM – 10:00 PM IST',
   announcementText: 'Level Up Your Setup & Brand · Free Pan-India Shipping on Orders Over ₹2,499',
@@ -430,4 +442,21 @@ export function formatInr(amount: number): string {
 export function buildWhatsAppLink(phone: string, message: string): string {
   const digits = (phone || '+917462883981').replace(/[^0-9]/g, '') || '917462883981';
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function getSafeInstagramUrl(rawUrl?: string): string {
+  const trimmed = (rawUrl || '').trim();
+  if (/^https?:\/\/(www\.)?instagram\.com\/[^\s]+/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^https?:\/\/[^\s]+/i.test(trimmed)) {
+    return trimmed;
+  }
+  return DEFAULT_INSTAGRAM_URL;
+}
+
+export function normalizeInstagramUsername(rawUsername?: string): string {
+  const cleaned = (rawUsername || '').trim().replace(/\s+/g, '');
+  if (!cleaned) return DEFAULT_INSTAGRAM_USERNAME;
+  return cleaned.startsWith('@') ? cleaned : `@${cleaned}`;
 }
