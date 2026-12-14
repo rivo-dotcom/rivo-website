@@ -1,11 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   Database,
   Edit3,
   Eye,
   EyeOff,
+  Flame,
   Image as ImageIcon,
+  Link2,
   Plus,
   Search,
   Star,
@@ -21,6 +25,7 @@ import {
   quickUpdateDemoPrice,
   quickUpdateProductControls,
   quickUpdateServicePrice,
+  reorderAdminCategory,
   saveAdminCategory,
   saveAdminDemoWebsite,
   saveAdminProduct,
@@ -45,6 +50,22 @@ import {
   RivoService,
 } from '../../types/rivo';
 
+const CATEGORY_ICON_OPTIONS = [
+  'Video',
+  'Sparkles',
+  'Layers',
+  'Box',
+  'Gamepad2',
+  'Globe',
+  'Cpu',
+  'Shirt',
+  'Palette',
+  'Megaphone',
+  'Code',
+  'Zap',
+  'ShoppingBag',
+];
+
 // ============================================================================
 // 1. PRODUCTS MANAGER (Full CRUD + Inline Pricing + Availability + Listing)
 // ============================================================================
@@ -68,6 +89,7 @@ export const AdminProductsManager: React.FC<{
   const [specsText, setSpecsText] = useState('');
   const [imageUrl, setImageUrl] = useState<string>(STUDIO_IMAGE_PRESETS[0].url);
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [productUrl, setProductUrl] = useState('');
   const [featured, setFeatured] = useState(true);
   const [bestSeller, setBestSeller] = useState(false);
   const [active, setActive] = useState(true);
@@ -144,6 +166,7 @@ export const AdminProductsManager: React.FC<{
     setSpecsText('');
     setImageUrl(STUDIO_IMAGE_PRESETS[0].url);
     setGalleryImages([]);
+    setProductUrl('');
     setFeatured(true);
     setBestSeller(false);
     setActive(true);
@@ -166,6 +189,7 @@ export const AdminProductsManager: React.FC<{
     setSpecsText((p.specifications || []).map((s) => `${s.label}:${s.value}`).join('\n'));
     setImageUrl(p.imageUrl);
     setGalleryImages(p.galleryImages || []);
+    setProductUrl(p.productUrl || '');
     setFeatured(p.featured);
     setBestSeller(p.bestSeller);
     setActive(p.active);
@@ -240,6 +264,7 @@ export const AdminProductsManager: React.FC<{
           imageUrl,
           galleryImages,
           visualKey: '',
+          productUrl: productUrl.trim(),
           stockCount: resolvedStock,
           digitalDeliveryNote,
           featured,
@@ -275,7 +300,7 @@ export const AdminProductsManager: React.FC<{
     if (p.itemType === 'physical') {
       patch.stockCount = Math.max(0, Number(draft.stock) || 0);
     }
-    await quickUpdateProductControls(p.id, patch);
+    await quickUpdateProductControls(p.id, patch, p);
     setSavedRowId(p.id);
     setTimeout(() => setSavedRowId((cur) => (cur === p.id ? null : cur)), 1600);
   };
@@ -444,14 +469,28 @@ export const AdminProductsManager: React.FC<{
           )}
         </div>
 
-        <textarea
-          required
-          rows={2}
-          value={summary}
-          onChange={(e) => setSummary(e.target.value)}
-          placeholder="Product description & highlights *"
-          className="w-full rounded-lg border border-slate-300 p-3 text-sm"
-        />
+        <div className="grid gap-3 md:grid-cols-3">
+          <textarea
+            required
+            rows={2}
+            value={summary}
+            onChange={(e) => setSummary(e.target.value)}
+            placeholder="Product description & highlights *"
+            className="w-full rounded-lg border border-slate-300 p-3 text-sm md:col-span-2"
+          />
+          <div className="flex flex-col justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+            <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+              <Link2 className="h-3.5 w-3.5 text-sky-600" /> Product / Demo / Download Link
+            </label>
+            <input
+              type="url"
+              value={productUrl}
+              onChange={(e) => setProductUrl(e.target.value)}
+              placeholder="https://... (optional)"
+              className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
+            />
+          </div>
+        </div>
 
         <div className="grid gap-3 md:grid-cols-3">
           <textarea
@@ -722,9 +761,13 @@ export const AdminProductsManager: React.FC<{
                         <button
                           type="button"
                           onClick={() =>
-                            void quickUpdateProductControls(p.id, {
-                              stockCount: isAvailable ? 0 : p.itemType === 'physical' ? 20 : -1,
-                            })
+                            void quickUpdateProductControls(
+                              p.id,
+                              {
+                                stockCount: isAvailable ? 0 : p.itemType === 'physical' ? 20 : -1,
+                              },
+                              p
+                            )
                           }
                           className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                             isAvailable
@@ -748,7 +791,7 @@ export const AdminProductsManager: React.FC<{
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => void toggleAdminProductActive(p.id, !p.active)}
+                            onClick={() => void toggleAdminProductActive(p.id, !p.active, p)}
                             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                               p.active
                                 ? 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
@@ -769,7 +812,7 @@ export const AdminProductsManager: React.FC<{
                             type="button"
                             title={p.featured ? 'Remove from Home Featured' : 'Mark as Featured on Home'}
                             onClick={() =>
-                              void quickUpdateProductControls(p.id, { featured: !p.featured })
+                              void quickUpdateProductControls(p.id, { featured: !p.featured }, p)
                             }
                             className={`rounded-lg border p-1.5 transition-colors ${
                               p.featured
@@ -778,6 +821,20 @@ export const AdminProductsManager: React.FC<{
                             }`}
                           >
                             <Star className={`h-3.5 w-3.5 ${p.featured ? 'fill-amber-400' : ''}`} />
+                          </button>
+                          <button
+                            type="button"
+                            title={p.bestSeller ? 'Unmark Popular / Best Seller' : 'Mark as Popular / Best Seller'}
+                            onClick={() =>
+                              void quickUpdateProductControls(p.id, { bestSeller: !p.bestSeller }, p)
+                            }
+                            className={`rounded-lg border p-1.5 transition-colors ${
+                              p.bestSeller
+                                ? 'border-rose-300 bg-rose-50 text-rose-600'
+                                : 'border-slate-200 text-slate-400 hover:text-slate-700'
+                            }`}
+                          >
+                            <Flame className={`h-3.5 w-3.5 ${p.bestSeller ? 'fill-rose-500' : ''}`} />
                           </button>
                         </div>
                       </td>
@@ -833,7 +890,7 @@ export const AdminProductsManager: React.FC<{
 };
 
 // ============================================================================
-// 2. CATEGORIES MANAGER (Dynamic Categories + Show/Hide + Edit)
+// 2. CATEGORIES MANAGER (Unlimited Categories + Reorder + Icon + Image + Toggle)
 // ============================================================================
 export const AdminCategoriesManager: React.FC<{
   categories: RivoCategoryItem[];
@@ -843,47 +900,82 @@ export const AdminCategoriesManager: React.FC<{
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
   const [group, setGroup] = useState<'digital' | 'service' | 'gaming'>('digital');
+  const [icon, setIcon] = useState('Sparkles');
+  const [sortOrder, setSortOrder] = useState(categories.length + 1);
   const [tagline, setTagline] = useState('');
   const [description, setDescription] = useState('');
+  const [highlightsText, setHighlightsText] = useState('Verified RIVO quality\nFast INR checkout');
   const [imageUrl, setImageUrl] = useState<string>(STUDIO_IMAGE_PRESETS[1].url);
   const [active, setActive] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const sortedCategories = useMemo(
+    () => [...categories].sort((a, b) => a.sortOrder - b.sortOrder),
+    [categories]
+  );
 
   const resetForm = () => {
     setEditingId(null);
     setName('');
     setSlug('');
     setGroup('digital');
+    setIcon('Sparkles');
+    setSortOrder(categories.length + 1);
     setTagline('');
     setDescription('');
+    setHighlightsText('Verified RIVO quality\nFast INR checkout');
     setImageUrl(STUDIO_IMAGE_PRESETS[1].url);
     setActive(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!name.trim()) return;
     setBusy(true);
+    setMsg('');
     try {
+      const highlights = highlightsText
+        .split('\n')
+        .map((h) => h.trim())
+        .filter(Boolean);
       await saveAdminCategory(
         {
           id: editingId || undefined,
-          name,
-          slug: slug || slugify(name),
+          name: name.trim(),
+          slug: slug.trim() || slugify(name),
           group,
-          tagline,
-          description,
+          icon,
+          tagline: tagline.trim(),
+          description: description.trim(),
           imageUrl,
-          highlights: ['Verified RIVO quality', 'Fast INR checkout'],
+          highlights: highlights.length > 0 ? highlights : ['Verified RIVO quality'],
           active,
-          sortOrder:
-            categories.find((c) => c.id === editingId)?.sortOrder ?? categories.length + 1,
+          sortOrder: Number(sortOrder) || categories.length + 1,
         },
         Boolean(editingId)
       );
+      setMsg(editingId ? `Category "${name.trim()}" updated live.` : `Category "${name.trim()}" published to storefront.`);
       resetForm();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'Failed to save category.');
     } finally {
       setBusy(false);
     }
+  };
+
+  const moveOrder = async (cat: RivoCategoryItem, dir: -1 | 1) => {
+    const idx = sortedCategories.findIndex((c) => c.id === cat.id);
+    const targetIdx = idx + dir;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= sortedCategories.length) return;
+    const swap = sortedCategories[targetIdx];
+    const orderA = cat.sortOrder === swap.sortOrder ? idx + 1 : cat.sortOrder;
+    const orderB = cat.sortOrder === swap.sortOrder ? targetIdx + 1 : swap.sortOrder;
+    await Promise.all([
+      reorderAdminCategory(cat, orderB),
+      reorderAdminCategory(swap, orderA),
+    ]);
   };
 
   return (
@@ -891,27 +983,36 @@ export const AdminCategoriesManager: React.FC<{
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-xl font-bold text-slate-950">
-            Categories &amp; Separate Pages
+            Categories &amp; Dedicated Pages ({categories.length})
           </h2>
           <p className="text-xs text-slate-500">
-            Show or hide any category from the /categories directory, or create new categories with their own dedicated storefront page.
+            Add unlimited categories, customize icons &amp; covers, reorder display sequence, or toggle storefront visibility.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => void seedStarterCategories()}
+          onClick={async () => {
+            await seedStarterCategories();
+            setMsg('Default categories synced to database.');
+          }}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
         >
           <Database className="h-3.5 w-3.5 text-sky-600" />
-          Import Default 11 Categories
+          Import Starter Categories
         </button>
       </div>
 
+      {msg && (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-medium text-sky-900">
+          {msg}
+        </div>
+      )}
+
       <form
         onSubmit={handleSave}
-        className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 md:grid-cols-3"
+        className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 md:grid-cols-4"
       >
-        <div className="flex items-center justify-between md:col-span-3">
+        <div className="flex items-center justify-between md:col-span-4">
           <h3 className="font-display text-sm font-bold text-slate-900">
             {editingId ? 'Edit Category' : 'Add New Category'}
           </h3>
@@ -925,32 +1026,63 @@ export const AdminCategoriesManager: React.FC<{
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Category Name (e.g. AI Agents)"
+          placeholder="Category Name (e.g. AI Videos, 3D Animation)"
           className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
         />
         <input
           value={slug}
           onChange={(e) => setSlug(e.target.value)}
-          placeholder="URL Slug (auto-generated if blank)"
+          placeholder="URL Slug (auto if blank)"
           className="h-10 rounded-lg border border-slate-300 px-3 font-mono text-xs"
         />
         <select
           value={group}
           onChange={(e) => setGroup(e.target.value as 'digital' | 'service' | 'gaming')}
-          className="h-10 rounded-lg border border-slate-300 px-3 text-sm"
+          className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm"
         >
           <option value="digital">Digital</option>
           <option value="service">Service</option>
-          <option value="gaming">Gaming</option>
+          <option value="gaming">Gaming / Apparel</option>
         </select>
+        <div className="grid grid-cols-2 gap-2">
+          <select
+            value={icon}
+            onChange={(e) => setIcon(e.target.value)}
+            title="Category Icon"
+            className="h-10 rounded-lg border border-slate-300 bg-white px-2 text-xs"
+          >
+            {CATEGORY_ICON_OPTIONS.map((ic) => (
+              <option key={ic} value={ic}>
+                Icon: {ic}
+              </option>
+            ))}
+          </select>
+          <input
+            type="number"
+            min={1}
+            value={sortOrder}
+            onChange={(e) => setSortOrder(Number(e.target.value))}
+            title="Display Order"
+            placeholder="Order #"
+            className="h-10 rounded-lg border border-slate-300 px-2.5 text-xs"
+          />
+        </div>
+
         <input
           value={tagline}
           onChange={(e) => setTagline(e.target.value)}
           placeholder="Short tagline"
           className="h-10 rounded-lg border border-slate-300 px-3 text-sm md:col-span-2"
         />
-        <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700">
-          <Upload className="h-3.5 w-3.5" /> Category Photo
+        <input
+          type="url"
+          value={imageUrl.startsWith('data:') ? '' : imageUrl}
+          onChange={(e) => e.target.value && setImageUrl(e.target.value)}
+          placeholder="Cover Image URL (or upload →)"
+          className="h-10 rounded-lg border border-slate-300 px-3 text-xs"
+        />
+        <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+          <Upload className="h-3.5 w-3.5" /> Upload Cover
           <input
             type="file"
             accept="image/*"
@@ -963,12 +1095,20 @@ export const AdminCategoriesManager: React.FC<{
             }}
           />
         </label>
+
         <textarea
           rows={2}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Category description displayed on its dedicated page"
           className="rounded-lg border border-slate-300 p-2.5 text-sm md:col-span-2"
+        />
+        <textarea
+          rows={2}
+          value={highlightsText}
+          onChange={(e) => setHighlightsText(e.target.value)}
+          placeholder="Category highlights (one per line)"
+          className="rounded-lg border border-slate-300 p-2.5 text-xs"
         />
         <div className="flex flex-col justify-between gap-2">
           <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
@@ -982,7 +1122,7 @@ export const AdminCategoriesManager: React.FC<{
           <button
             type="submit"
             disabled={busy}
-            className="h-10 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white hover:bg-sky-700"
+            className="h-10 rounded-lg bg-sky-600 px-4 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-60"
           >
             {editingId ? 'Save Category' : '+ Add Category'}
           </button>
@@ -990,7 +1130,7 @@ export const AdminCategoriesManager: React.FC<{
       </form>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {categories.map((c) => {
+        {sortedCategories.map((c, idx) => {
           const itemCount = products.filter(
             (p) => p.categorySlug === c.slug || p.category.toLowerCase() === c.name.toLowerCase()
           ).length;
@@ -998,28 +1138,53 @@ export const AdminCategoriesManager: React.FC<{
             <div
               key={c.id}
               className={`flex flex-col justify-between gap-3 rounded-xl border bg-white p-3.5 ${
-                c.active ? 'border-slate-200' : 'border-slate-200 opacity-75'
+                c.active ? 'border-slate-200' : 'border-slate-200 opacity-70'
               }`}
             >
               <div className="flex items-center gap-3">
                 <img
-                  src={c.imageUrl}
+                  src={c.imageUrl || STUDIO_IMAGE_PRESETS[0].url}
                   alt={c.name}
                   referrerPolicy="no-referrer"
                   className="h-11 w-14 shrink-0 rounded-lg bg-slate-100 object-cover"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-display text-sm font-bold text-slate-900">{c.name}</p>
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500">
+                      #{c.sortOrder}
+                    </span>
+                    <p className="truncate font-display text-sm font-bold text-slate-900">{c.name}</p>
+                  </div>
                   <p className="truncate font-mono text-[11px] text-sky-700">
-                    /{c.slug} · {itemCount} items
+                    /{c.slug} · {itemCount} products
                   </p>
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => void moveOrder(c, -1)}
+                    title="Move earlier"
+                    className="rounded border border-slate-200 p-0.5 text-slate-500 hover:bg-slate-50 disabled:opacity-30"
+                  >
+                    <ArrowUp className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === sortedCategories.length - 1}
+                    onClick={() => void moveOrder(c, 1)}
+                    title="Move later"
+                    className="rounded border border-slate-200 p-0.5 text-slate-500 hover:bg-slate-50 disabled:opacity-30"
+                  >
+                    <ArrowDown className="h-3 w-3" />
+                  </button>
                 </div>
               </div>
 
               <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                 <button
                   type="button"
-                  onClick={() => void toggleAdminCategoryActive(c.id, !c.active)}
+                  onClick={() => void toggleAdminCategoryActive(c.id, !c.active, c)}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
                     c.active
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
@@ -1028,11 +1193,11 @@ export const AdminCategoriesManager: React.FC<{
                 >
                   {c.active ? (
                     <>
-                      <Eye className="h-3.5 w-3.5" /> Available
+                      <Eye className="h-3.5 w-3.5" /> Enabled
                     </>
                   ) : (
                     <>
-                      <EyeOff className="h-3.5 w-3.5" /> Hidden
+                      <EyeOff className="h-3.5 w-3.5" /> Disabled
                     </>
                   )}
                 </button>
@@ -1044,9 +1209,12 @@ export const AdminCategoriesManager: React.FC<{
                       setName(c.name);
                       setSlug(c.slug);
                       setGroup(c.group);
+                      setIcon(c.icon || 'Sparkles');
+                      setSortOrder(c.sortOrder);
                       setTagline(c.tagline);
                       setDescription(c.description);
-                      setImageUrl(c.imageUrl);
+                      setHighlightsText((c.highlights || []).join('\n'));
+                      setImageUrl(c.imageUrl || STUDIO_IMAGE_PRESETS[1].url);
                       setActive(c.active);
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
@@ -1054,14 +1222,36 @@ export const AdminCategoriesManager: React.FC<{
                   >
                     Edit
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void deleteAdminCategory(c.id)}
-                    className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    aria-label={`Delete ${c.name}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  {confirmDeleteId === c.id ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deleteAdminCategory(c.id);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="rounded bg-rose-600 px-2 py-1 text-[11px] font-bold text-white"
+                      >
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded border border-slate-200 px-1.5 py-1 text-[11px]"
+                      >
+                        No
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(c.id)}
+                      className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                      aria-label={`Delete ${c.name}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

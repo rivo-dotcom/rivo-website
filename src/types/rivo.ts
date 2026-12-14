@@ -46,12 +46,47 @@ export interface RivoCategoryItem {
   name: string;
   slug: string;
   group: 'digital' | 'service' | 'gaming';
+  icon?: string;
   tagline: string;
   description: string;
   imageUrl: string;
   highlights: string[];
   active: boolean;
   sortOrder: number;
+}
+
+export type PlanTier = 'Basic' | 'Standard' | 'Premium' | 'Custom';
+
+export const PLAN_TIERS: PlanTier[] = ['Basic', 'Standard', 'Premium', 'Custom'];
+
+export interface RivoPlan {
+  id: string;
+  categoryId?: string;
+  categorySlug: string;
+  categoryName: string;
+  name: string;
+  tier: PlanTier;
+  description: string;
+  regularPriceInr: number;
+  priceInr: number;
+  billingCycle: string;
+  features: string[];
+  popular: boolean;
+  active: boolean;
+  sortOrder: number;
+  ctaLabel?: string;
+  createdAtMs?: number;
+  updatedAtMs?: number;
+}
+
+export interface MediaAsset {
+  id: string;
+  name: string;
+  url: string;
+  folder: 'general' | 'category' | 'product' | 'banner' | 'plan';
+  altText?: string;
+  sizeKb?: number;
+  createdAtMs?: number;
 }
 
 export interface ProductVariant {
@@ -80,6 +115,7 @@ export interface RivoProduct {
   imageUrl: string;
   galleryImages: string[];
   visualKey: string;
+  productUrl?: string;
   stockCount: number; // Physical inventory; -1 for unlimited digital
   digitalDeliveryNote: string;
   rating: number;

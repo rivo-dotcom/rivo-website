@@ -6,6 +6,9 @@ import {
   ExternalLink,
   FolderTree,
   Globe,
+  Image as ImageIcon,
+  IndianRupee,
+  Layers,
   LayoutDashboard,
   LifeBuoy,
   LogOut,
@@ -21,6 +24,7 @@ import {
 import { RIVO_LOGO_IMAGE } from '../../data/defaultCatalog';
 import {
   ADMIN_EMAIL,
+  ensureStarterCatalogBootstrapped,
   isSuperAdminEmail,
   signOutUser,
   subscribeAdminBanners,
@@ -29,9 +33,11 @@ import {
   subscribeAdminDemoWebsites,
   subscribeAdminInquiries,
   subscribeAdminLogs,
+  subscribeAdminMediaAssets,
   subscribeAdminOrders,
   subscribeAdminPaymentMethods,
   subscribeAdminPayments,
+  subscribeAdminPlans,
   subscribeAdminProducts,
   subscribeAdminRecords,
   subscribeAdminReviews,
@@ -45,12 +51,14 @@ import {
   CouponItem,
   CustomerInquiry,
   DemoWebsiteItem,
+  MediaAsset,
   PaymentMethod,
   PaymentTransaction,
   PromoBanner,
   ReviewItem,
   RivoCategoryItem,
   RivoOrder,
+  RivoPlan,
   RivoProduct,
   RivoService,
   StoreSettings,
@@ -71,6 +79,11 @@ import {
 } from './AdminCommerceModules';
 import { AdminOverview } from './AdminOverview';
 import {
+  AdminMediaManager,
+  AdminPlansManager,
+  AdminPricingManager,
+} from './AdminPlansAndPricing';
+import {
   AdminContentAndSettings,
   AdminSecurityAndLogs,
   AdminSupportInbox,
@@ -89,15 +102,18 @@ interface AdminShellProps {
 
 type AdminTab =
   | 'overview'
+  | 'categories'
+  | 'products'
+  | 'plans'
+  | 'pricing'
   | 'orders'
   | 'payments'
-  | 'products'
-  | 'categories'
   | 'services'
   | 'demos'
   | 'coupons'
   | 'customers'
   | 'support'
+  | 'media'
   | 'settings'
   | 'security';
 
@@ -120,6 +136,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [products, setProducts] = useState<RivoProduct[]>([]);
   const [categories, setCategories] = useState<RivoCategoryItem[]>([]);
+  const [plans, setPlans] = useState<RivoPlan[]>([]);
+  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
   const [services, setServices] = useState<RivoService[]>([]);
   const [demos, setDemos] = useState<DemoWebsiteItem[]>([]);
   const [coupons, setCoupons] = useState<CouponItem[]>([]);
@@ -132,6 +150,9 @@ export const AdminShell: React.FC<AdminShellProps> = ({
   const [logs, setLogs] = useState<AdminLogEntry[]>([]);
 
   useEffect(() => {
+    if (!isLocalBackupMode && user) {
+      void ensureStarterCatalogBootstrapped();
+    }
     const onErr = (err: Error) => setSyncError(err.message);
     const unsubs = [
       subscribeAdminOrders(setOrders, onErr),
@@ -139,6 +160,8 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       subscribeAdminPaymentMethods(setPaymentMethods, onErr),
       subscribeAdminProducts(setProducts, onErr),
       subscribeAdminCategories(setCategories, onErr),
+      subscribeAdminPlans(setPlans, onErr),
+      subscribeAdminMediaAssets(setMediaAssets, onErr),
       subscribeAdminServices(setServices, onErr),
       subscribeAdminDemoWebsites(setDemos, onErr),
       subscribeAdminCoupons(setCoupons, onErr),
@@ -153,20 +176,23 @@ export const AdminShell: React.FC<AdminShellProps> = ({
       unsubs.push(subscribeAdminRecords(setAdmins, onErr));
     }
     return () => unsubs.forEach((u) => u());
-  }, [isOwner, isLocalBackupMode]);
+  }, [isOwner, isLocalBackupMode, user]);
 
   const navItems: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
-    { id: 'overview', label: 'Dashboard & Analytics', icon: LayoutDashboard },
-    { id: 'orders', label: 'Orders', icon: ShoppingBag, badge: orders.filter((o) => o.status === 'Pending').length },
+    { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
+    { id: 'categories', label: 'Category Management', icon: FolderTree },
+    { id: 'products', label: 'Product Management', icon: Package },
+    { id: 'plans', label: 'Plan Management', icon: Layers },
+    { id: 'pricing', label: 'Pricing Management', icon: IndianRupee },
+    { id: 'orders', label: 'Order Management', icon: ShoppingBag, badge: orders.filter((o) => o.status === 'Pending').length },
     { id: 'payments', label: 'Payments & UPI QR', icon: CreditCard, badge: payments.filter((p) => p.status === 'Verification Pending').length },
-    { id: 'products', label: 'Products & Inventory', icon: Package },
-    { id: 'categories', label: 'Categories', icon: FolderTree },
     { id: 'services', label: 'Services', icon: Briefcase },
     { id: 'demos', label: 'Demo Websites', icon: Globe },
     { id: 'coupons', label: 'Coupons', icon: Tag },
-    { id: 'customers', label: 'Customers & Reviews', icon: Users },
+    { id: 'customers', label: 'Customer Management', icon: Users },
     { id: 'support', label: 'Support Tickets', icon: LifeBuoy, badge: tickets.filter((t) => t.status === 'Open').length },
-    { id: 'settings', label: 'Website & Banners', icon: Settings },
+    { id: 'media', label: 'Image Management', icon: ImageIcon },
+    { id: 'settings', label: 'Homepage & Settings', icon: Settings },
     { id: 'security', label: 'Roles & Audit Logs', icon: Shield },
   ];
 
@@ -321,6 +347,18 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           {activeTab === 'categories' && (
             <AdminCategoriesManager categories={categories} products={products} />
           )}
+          {activeTab === 'plans' && (
+            <AdminPlansManager plans={plans} categories={categories} />
+          )}
+          {activeTab === 'pricing' && (
+            <AdminPricingManager
+              plans={plans}
+              products={products}
+              services={services}
+              demos={demos}
+              categories={categories}
+            />
+          )}
           {activeTab === 'services' && <AdminServicesManager services={services} />}
           {activeTab === 'demos' && <AdminDemoWebsitesManager demos={demos} />}
           {activeTab === 'coupons' && <AdminCouponsManager coupons={coupons} />}
@@ -330,6 +368,7 @@ export const AdminShell: React.FC<AdminShellProps> = ({
           {activeTab === 'support' && (
             <AdminSupportInbox tickets={tickets} inquiries={inquiries} />
           )}
+          {activeTab === 'media' && <AdminMediaManager assets={mediaAssets} />}
           {activeTab === 'settings' && (
             <AdminContentAndSettings
               settings={settings}

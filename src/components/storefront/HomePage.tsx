@@ -27,6 +27,7 @@ import {
   RivoProduct,
   StoreSettings,
 } from '../../types/rivo';
+import { AdminQuickAction } from './AdminQuickManage';
 import { ProductCard } from './ProductCard';
 
 interface HomePageProps {
@@ -37,6 +38,8 @@ interface HomePageProps {
   banners: PromoBanner[];
   reviews: ReviewItem[];
   wishlistIds: string[];
+  isAdmin?: boolean;
+  onAdminAction?: (action: AdminQuickAction) => void;
   onToggleWishlist: (productId: string) => void;
   onNavigate: (path: string) => void;
   onSelectProduct: (product: RivoProduct) => void;
@@ -51,6 +54,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   banners,
   reviews,
   wishlistIds,
+  isAdmin = false,
+  onAdminAction,
   onToggleWishlist,
   onNavigate,
   onSelectProduct,
@@ -144,39 +149,28 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, [settings.heroHeadline, settings.heroHighlight]);
 
   return (
-    <div className="bg-[#070D19] text-slate-100">
+    <div className="bg-white text-slate-900">
       {/* =====================================================================
-          1. HERO SECTION — Dark Midnight-Navy Esports & Digital Studio Banner
+          1. HERO SECTION — Clean White & Navy Editorial Banner + Side Offerings
          ===================================================================== */}
-      <section className="relative overflow-hidden border-b border-slate-800/80">
-        <div className="absolute inset-0">
-          <img
-            src={settings.heroBannerUrl}
-            alt="RIVO Gaming and Digital Studio Hero"
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover object-center opacity-75"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#070D19] via-[#070D19]/88 to-[#070D19]/35" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#070D19] via-transparent to-[#070D19]/40" />
-        </div>
-
+      <section className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-slate-50 via-white to-white">
         <div className="relative mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
           <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
             {/* Left: Main Hero Copy & CTAs */}
             <div className="lg:col-span-6">
-              <p className="text-xs font-bold tracking-[0.22em] text-sky-400 uppercase">
+              <p className="text-xs font-bold tracking-[0.22em] text-sky-600 uppercase">
                 {settings.heroKicker}
               </p>
 
-              <h1 className="mt-3 font-display text-4xl font-black italic leading-[1.03] tracking-tight text-white uppercase sm:text-5xl lg:text-[54px]">
+              <h1 className="mt-3 font-display text-4xl font-black italic leading-[1.03] tracking-tight text-slate-950 uppercase sm:text-5xl lg:text-[54px]">
                 {headlineParts.before}
                 {headlineParts.match && (
-                  <span className="text-sky-400">{headlineParts.match}</span>
+                  <span className="text-sky-600">{headlineParts.match}</span>
                 )}
                 {headlineParts.after}
               </h1>
 
-              <p className="mt-5 max-w-xl text-sm leading-relaxed text-slate-300 sm:text-base">
+              <p className="mt-5 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base">
                 {settings.heroSubtitle}
               </p>
 
@@ -185,7 +179,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('/products')}
-                  className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-sky-500/25 transition-colors hover:bg-sky-400 whitespace-nowrap"
+                  className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-6 py-3.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-sky-600 whitespace-nowrap"
                 >
                   Explore Catalog
                   <ArrowRight className="h-4 w-4" />
@@ -193,7 +187,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('/website-development')}
-                  className="inline-flex items-center gap-2 rounded-lg border border-slate-600/90 bg-[#0E172A]/85 px-6 py-3.5 text-sm font-bold text-white backdrop-blur-sm transition-colors hover:border-sky-400 hover:text-sky-300 whitespace-nowrap"
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-6 py-3.5 text-sm font-bold text-slate-900 transition-colors hover:border-sky-600 hover:text-sky-700 whitespace-nowrap"
                 >
                   Website Development
                   <ExternalLink className="h-4 w-4" />
@@ -201,17 +195,17 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
 
               {/* 3 Hero Trust Markers */}
-              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-slate-800/80 pt-6 text-xs font-semibold text-slate-300">
+              <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-slate-200 pt-6 text-xs font-semibold text-slate-600">
                 <span className="inline-flex items-center gap-2">
-                  <Zap className="h-4 w-4 text-sky-400" />
+                  <Zap className="h-4 w-4 text-sky-600" />
                   High Performance
                 </span>
                 <span className="inline-flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-sky-400" />
+                  <ShieldCheck className="h-4 w-4 text-sky-600" />
                   Verified UPI &amp; Secure Delivery
                 </span>
                 <span className="inline-flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-sky-400" />
+                  <Sparkles className="h-4 w-4 text-sky-600" />
                   Creators &amp; Gamers Choice
                 </span>
               </div>
@@ -220,15 +214,15 @@ export const HomePage: React.FC<HomePageProps> = ({
             {/* Right: Compact Side Visual References for All RIVO Offerings */}
             {heroReferenceCategories.length > 0 && (
               <div className="lg:col-span-6">
-                <div className="rounded-2xl border border-slate-700/70 bg-[#0A1324]/82 p-3.5 shadow-2xl shadow-slate-950/60 backdrop-blur-md sm:p-4">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-3.5 shadow-sm sm:p-4">
                   <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
-                    <p className="text-[11px] font-bold tracking-[0.18em] text-sky-400 uppercase">
+                    <p className="text-[11px] font-bold tracking-[0.18em] text-sky-700 uppercase">
                       All RIVO Offerings
                     </p>
                     <button
                       type="button"
                       onClick={() => onNavigate('/categories')}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-300 transition-colors hover:text-sky-300"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 transition-colors hover:text-sky-700"
                     >
                       View All
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -241,9 +235,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                         key={cat.id}
                         type="button"
                         onClick={() => onNavigate(`/${cat.slug}`)}
-                        className="group flex items-center gap-2.5 rounded-xl border border-slate-800/90 bg-[#0F1B31]/90 p-2 text-left transition-all hover:border-sky-400/70 hover:bg-[#14233F]"
+                        className="group flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-2 text-left transition-all hover:border-sky-500 hover:shadow-xs"
                       >
-                        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-slate-700/80 bg-slate-950">
+                        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
                           <img
                             src={cat.imageUrl}
                             alt={cat.name}
@@ -252,14 +246,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                           />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-display text-[11px] font-bold leading-tight text-white group-hover:text-sky-300 sm:text-xs">
+                          <p className="truncate font-display text-[11px] font-bold leading-tight text-slate-950 group-hover:text-sky-700 sm:text-xs">
                             {cat.name}
                           </p>
-                          <p className="mt-0.5 truncate text-[10px] text-slate-400">
+                          <p className="mt-0.5 truncate text-[10px] text-slate-500">
                             {cat.tagline}
                           </p>
                         </div>
-                        <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-400 sm:block" />
+                        <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-sky-600 sm:block" />
                       </button>
                     ))}
                   </div>
@@ -276,15 +270,15 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="mx-auto max-w-7xl px-4 pt-12 pb-8 sm:px-6 lg:px-8">
         <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <h2 className="font-display text-xl font-bold text-white sm:text-2xl">
+            <h2 className="font-display text-xl font-bold text-slate-950 sm:text-2xl">
               {settings.featuredHeading || 'Featured Products & Services'}
             </h2>
-            <p className="mt-1 text-xs text-slate-400 sm:text-sm">
+            <p className="mt-1 text-xs text-slate-500 sm:text-sm">
               {settings.featuredSubheading}
             </p>
           </div>
 
-          <div className="flex items-center gap-6 border-b border-slate-800 sm:border-none">
+          <div className="flex items-center gap-6 border-b border-slate-200 sm:border-none">
             {(
               [
                 ['featured', 'Featured'],
@@ -298,8 +292,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 onClick={() => setProductTab(key)}
                 className={`pb-2 text-xs font-bold tracking-wide transition-colors whitespace-nowrap sm:text-sm ${
                   productTab === key
-                    ? 'border-b-2 border-sky-400 text-sky-400'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'border-b-2 border-sky-600 text-sky-700'
+                    : 'text-slate-500 hover:text-slate-950'
                 }`}
               >
                 {label}
@@ -314,6 +308,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               key={product.id}
               product={product}
               isWishlisted={wishlistIds.includes(product.id)}
+              isAdmin={isAdmin}
+              onAdminAction={onAdminAction}
               onToggleWishlist={onToggleWishlist}
               onSelect={onSelectProduct}
               onQuickAdd={onQuickAddProduct}
@@ -389,17 +385,17 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-xl font-bold text-white sm:text-2xl">
+            <h2 className="font-display text-xl font-bold text-slate-950 sm:text-2xl">
               Gaming &amp; Creator Bundles
             </h2>
-            <p className="mt-1 text-xs text-slate-400 sm:text-sm">
+            <p className="mt-1 text-xs text-slate-500 sm:text-sm">
               Save up to 25% with curated hardware and digital creator kits.
             </p>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('/gaming-equipment')}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-sky-400 hover:text-sky-300 whitespace-nowrap"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:text-sky-600 whitespace-nowrap"
           >
             View All <ChevronRight className="h-4 w-4" />
           </button>
@@ -411,11 +407,11 @@ export const HomePage: React.FC<HomePageProps> = ({
             return (
               <div
                 key={bundle.id}
-                className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#0E172A] p-5"
+                className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md"
               >
-                <h3 className="font-display text-base font-bold text-white">{bundle.title}</h3>
-                <p className="mt-1 line-clamp-1 text-xs text-slate-400">{bundle.summary}</p>
-                <div className="my-4 aspect-[16/9] overflow-hidden rounded-lg bg-[#081020]">
+                <h3 className="font-display text-base font-bold text-slate-950">{bundle.title}</h3>
+                <p className="mt-1 line-clamp-1 text-xs text-slate-500">{bundle.summary}</p>
+                <div className="my-4 aspect-[16/9] overflow-hidden rounded-lg bg-slate-100">
                   <img
                     src={bundle.imageUrl}
                     alt={bundle.title}
@@ -425,11 +421,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
                 <div className="mt-auto flex items-center justify-between gap-3">
                   <div className="flex items-baseline gap-2">
-                    <span className="font-display text-xl font-extrabold text-white tabular-nums">
+                    <span className="font-display text-xl font-extrabold text-slate-950 tabular-nums">
                       {formatInr(bundle.priceInr)}
                     </span>
                     {bundle.regularPriceInr > bundle.priceInr && (
-                      <span className="font-mono text-xs text-slate-500 line-through tabular-nums">
+                      <span className="font-mono text-xs text-slate-400 line-through tabular-nums">
                         {formatInr(bundle.regularPriceInr)}
                       </span>
                     )}
@@ -440,8 +436,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                     onClick={() => onQuickAddProduct(bundle)}
                     className={`rounded-lg px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
                       isUnavailable
-                        ? 'cursor-not-allowed bg-slate-800 text-slate-500'
-                        : 'bg-sky-500 text-slate-950 hover:bg-sky-400'
+                        ? 'cursor-not-allowed bg-slate-200 text-slate-500'
+                        : 'bg-slate-950 text-white hover:bg-sky-600'
                     }`}
                   >
                     {isUnavailable ? 'Unavailable' : 'Add to Cart'}
@@ -458,13 +454,13 @@ export const HomePage: React.FC<HomePageProps> = ({
          ===================================================================== */}
       <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
         <div className="mb-6 flex items-end justify-between gap-4">
-          <h2 className="font-display text-xl font-bold text-white sm:text-2xl">
+          <h2 className="font-display text-xl font-bold text-slate-950 sm:text-2xl">
             What Customers Say
           </h2>
           <button
             type="button"
             onClick={() => onNavigate('/products')}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-sky-400 hover:text-sky-300"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:text-sky-600"
           >
             Browse Catalog <ChevronRight className="h-4 w-4" />
           </button>
@@ -474,20 +470,20 @@ export const HomePage: React.FC<HomePageProps> = ({
           {reviews.slice(0, 3).map((rev) => (
             <div
               key={rev.id}
-              className="rounded-xl border border-slate-800 bg-[#0E172A] p-5"
+              className="rounded-xl border border-slate-200 bg-slate-50/70 p-5"
             >
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="font-display text-sm font-bold text-white">{rev.customerName}</p>
-                  <p className="text-xs text-slate-400">{rev.customerRole}</p>
+                  <p className="font-display text-sm font-bold text-slate-950">{rev.customerName}</p>
+                  <p className="text-xs text-slate-500">{rev.customerRole}</p>
                 </div>
-                <div className="flex items-center gap-0.5 text-amber-400">
+                <div className="flex items-center gap-0.5 text-amber-500">
                   {Array.from({ length: rev.rating }).map((_, idx) => (
-                    <Star key={idx} className="h-3.5 w-3.5 fill-amber-400" />
+                    <Star key={idx} className="h-3.5 w-3.5 fill-amber-500" />
                   ))}
                 </div>
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-slate-300">
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">
                 &ldquo;{rev.comment}&rdquo;
               </p>
             </div>
@@ -498,47 +494,47 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* =====================================================================
           6. 4-PILLAR TRUST STRIP
          ===================================================================== */}
-      <section className="border-y border-slate-800/80 bg-[#0B1426]">
+      <section className="border-y border-slate-200 bg-slate-50">
         <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
               <Truck className="h-5 w-5" />
             </div>
             <div>
-              <p className="font-display text-sm font-bold text-white">Free India Shipping</p>
-              <p className="text-xs text-slate-400">
+              <p className="font-display text-sm font-bold text-slate-950">Free India Shipping</p>
+              <p className="text-xs text-slate-500">
                 On gear orders over {formatInr(settings.freeShippingThresholdInr)}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
               <RefreshCw className="h-5 w-5" />
             </div>
             <div>
-              <p className="font-display text-sm font-bold text-white">Easy Replacements</p>
-              <p className="text-xs text-slate-400">10-day hardware warranty support</p>
+              <p className="font-display text-sm font-bold text-slate-950">Easy Replacements</p>
+              <p className="text-xs text-slate-500">10-day hardware warranty support</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <p className="font-display text-sm font-bold text-white">Verified Payments</p>
-              <p className="text-xs text-slate-400">UPI, Bank Transfer, COD &amp; Razorpay</p>
+              <p className="font-display text-sm font-bold text-slate-950">Verified Payments</p>
+              <p className="text-xs text-slate-500">UPI, Bank Transfer, COD &amp; Razorpay</p>
             </div>
           </div>
 
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
               <Headphones className="h-5 w-5" />
             </div>
             <div>
-              <p className="font-display text-sm font-bold text-white">Direct Human Support</p>
-              <p className="text-xs text-slate-400">WhatsApp &amp; Live Support Tickets</p>
+              <p className="font-display text-sm font-bold text-slate-950">Direct Human Support</p>
+              <p className="text-xs text-slate-500">WhatsApp &amp; Live Support Tickets</p>
             </div>
           </div>
         </div>
@@ -550,27 +546,27 @@ export const HomePage: React.FC<HomePageProps> = ({
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-8 lg:grid-cols-12">
           <div className="lg:col-span-5">
-            <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">
+            <p className="text-xs font-bold tracking-[0.2em] text-sky-600 uppercase">
               Why Choose RIVO
             </p>
-            <h2 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
+            <h2 className="mt-2 font-display text-2xl font-bold text-slate-950 sm:text-3xl">
               One verified marketplace for gear, websites, and creator assets.
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-slate-400">
+            <p className="mt-3 text-sm leading-relaxed text-slate-600">
               Every order is tracked from payment verification to final delivery, backed by real human support on WhatsApp and live ticket tracking.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={() => onNavigate('/support')}
-                className="rounded-lg bg-sky-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                className="rounded-lg bg-slate-950 px-5 py-2.5 text-xs font-bold text-white hover:bg-sky-600"
               >
                 Open Support Center
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('/faq')}
-                className="rounded-lg border border-slate-700 px-5 py-2.5 text-xs font-semibold text-slate-200 hover:border-sky-400"
+                className="rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold text-slate-800 hover:border-sky-600 hover:text-sky-700"
               >
                 View All FAQs
               </button>
@@ -581,10 +577,10 @@ export const HomePage: React.FC<HomePageProps> = ({
             {DEFAULT_FAQS.slice(0, 3).map((item, idx) => (
               <div
                 key={idx}
-                className="rounded-xl border border-slate-800 bg-[#0E172A] p-4 sm:p-5"
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5"
               >
-                <p className="font-display text-sm font-bold text-white">{item.q}</p>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-400 sm:text-sm">
+                <p className="font-display text-sm font-bold text-slate-950">{item.q}</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
                   {item.a}
                 </p>
               </div>
@@ -597,27 +593,26 @@ export const HomePage: React.FC<HomePageProps> = ({
           8. JOIN THE RIVO COMMUNITY — Newsletter Band
          ===================================================================== */}
       <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
-        <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-[#0E172A]">
+        <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-r from-slate-950 via-[#0F1E3A] to-sky-950">
           <img
             src={RIVO_PROMO_CONTROLLER_IMAGE}
             alt="Join RIVO Community"
             referrerPolicy="no-referrer"
-            className="absolute inset-0 h-full w-full object-cover opacity-35"
+            className="absolute inset-0 h-full w-full object-cover opacity-25"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#070D19]/95 via-[#070D19]/85 to-[#070D19]/90" />
 
           <div className="relative z-10 flex flex-col items-start justify-between gap-6 p-7 sm:p-10 lg:flex-row lg:items-center">
             <div className="max-w-lg">
               <h2 className="font-display text-2xl font-extrabold text-white">
                 Join the RIVO Community
               </h2>
-              <p className="mt-1.5 text-sm text-slate-300">
+              <p className="mt-1.5 text-sm text-slate-200">
                 Get exclusive bundle discounts, new website launches, and weekly tournament announcements.
               </p>
             </div>
 
             {newsletterSaved ? (
-              <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-5 py-3 text-sm font-semibold text-emerald-300">
+              <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-5 py-3 text-sm font-semibold text-emerald-200">
                 <CheckCircle2 className="h-4.5 w-4.5" />
                 You&apos;re subscribed to RIVO drops!
               </div>
@@ -632,7 +627,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   value={newsletterEmail}
                   onChange={(e) => setNewsletterEmail(e.target.value)}
                   placeholder="Enter your email address"
-                  className="h-11 flex-1 rounded-lg border border-slate-700 bg-white px-4 text-sm text-slate-900 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                  className="h-11 flex-1 rounded-lg border border-white/20 bg-white px-4 text-sm text-slate-900 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
                 />
                 <button
                   type="submit"

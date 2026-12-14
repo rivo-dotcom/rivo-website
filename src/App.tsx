@@ -5,6 +5,7 @@ import { AdminShell } from './components/admin/AdminShell';
 import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
 import { FirebaseStatusBanner } from './components/FirebaseStatusBanner';
 import { ProductDetailModal } from './components/ProductDetailModal';
+import { AdminQuickAction, AdminQuickModal } from './components/storefront/AdminQuickManage';
 import {
   AllProductsPage,
   AllServicesPage,
@@ -29,6 +30,7 @@ import {
   DEFAULT_CATALOG,
   DEFAULT_CATEGORIES,
   DEFAULT_DEMO_WEBSITES,
+  DEFAULT_PLANS,
   DEFAULT_REVIEWS,
   DEFAULT_SERVICES,
 } from './data/defaultCatalog';
@@ -39,6 +41,7 @@ import {
   fetchActiveCategories,
   fetchActiveCoupons,
   fetchActiveDemoWebsites,
+  fetchActivePlans,
   fetchActiveProducts,
   fetchActiveServices,
   fetchApprovedReviews,
@@ -63,6 +66,7 @@ import {
   PromoBanner,
   ReviewItem,
   RivoCategoryItem,
+  RivoPlan,
   RivoProduct,
   RivoService,
   StoreSettings,
@@ -101,6 +105,7 @@ export function App() {
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
   const [categories, setCategories] = useState<RivoCategoryItem[]>(DEFAULT_CATEGORIES);
   const [products, setProducts] = useState<RivoProduct[]>(DEFAULT_CATALOG);
+  const [plans, setPlans] = useState<RivoPlan[]>(DEFAULT_PLANS);
   const [services, setServices] = useState<RivoService[]>(DEFAULT_SERVICES);
   const [demos, setDemos] = useState<DemoWebsiteItem[]>(DEFAULT_DEMO_WEBSITES);
   const [banners, setBanners] = useState<PromoBanner[]>(DEFAULT_BANNERS);
@@ -145,6 +150,7 @@ export function App() {
   );
   const [cartOpen, setCartOpen] = useState(false);
   const [activeProduct, setActiveProduct] = useState<RivoProduct | null>(null);
+  const [quickAction, setQuickAction] = useState<AdminQuickAction | null>(null);
 
   const parsedLocation = useMemo(() => {
     const url = new URL(locationUrl, window.location.origin);
@@ -222,10 +228,11 @@ export function App() {
 
   // Load Storefront data from Firestore
   const loadStorefront = useCallback(async () => {
-    const [st, cats, prods, srvs, dm, bns, revs, cpns, pays] = await Promise.allSettled([
+    const [st, cats, prods, pls, srvs, dm, bns, revs, cpns, pays] = await Promise.allSettled([
       fetchStoreSettings(),
       fetchActiveCategories(),
       fetchActiveProducts(),
+      fetchActivePlans(),
       fetchActiveServices(),
       fetchActiveDemoWebsites(),
       fetchActiveBanners(),
@@ -237,6 +244,7 @@ export function App() {
     if (st.status === 'fulfilled') setSettings(st.value);
     if (cats.status === 'fulfilled' && cats.value.length > 0) setCategories(cats.value);
     if (prods.status === 'fulfilled' && prods.value.length > 0) setProducts(prods.value);
+    if (pls.status === 'fulfilled') setPlans(pls.value);
     if (srvs.status === 'fulfilled' && srvs.value.length > 0) setServices(srvs.value);
     if (dm.status === 'fulfilled' && dm.value.length > 0) setDemos(dm.value);
     if (bns.status === 'fulfilled' && bns.value.length > 0) setBanners(bns.value);
@@ -251,6 +259,7 @@ export function App() {
       onSettings: setSettings,
       onCategories: setCategories,
       onProducts: setProducts,
+      onPlans: setPlans,
       onServices: setServices,
       onDemos: setDemos,
       onBanners: setBanners,
@@ -343,6 +352,40 @@ export function App() {
     setCartOpen(true);
   }, []);
 
+  const addPlanToCart = useCallback(
+    (plan: RivoPlan) => {
+      const key = `plan-${plan.id}`;
+      const matchedCat = categories.find((c) => c.slug === plan.categorySlug);
+      setCart((prev) => {
+        const idx = prev.findIndex((i) => i.key === key);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], quantity: Math.min(20, next[idx].quantity + 1) };
+          return next;
+        }
+        return [
+          ...prev,
+          {
+            key,
+            productId: plan.id,
+            title: `${plan.name} (${plan.categoryName || matchedCat?.name || plan.categorySlug})`,
+            category: plan.categoryName || matchedCat?.name || plan.categorySlug,
+            itemType: 'service',
+            variantLabel: `${plan.tier} · ${plan.billingCycle}`,
+            unitPriceInr: plan.priceInr,
+            regularPriceInr: plan.regularPriceInr,
+            quantity: 1,
+            imageUrl: matchedCat?.imageUrl || DEFAULT_CATEGORIES[0].imageUrl,
+            visualKey: '',
+            deliveryEstimate: plan.billingCycle,
+          },
+        ];
+      });
+      setCartOpen(true);
+    },
+    [categories]
+  );
+
   const toggleWishlist = useCallback(
     (productId: string) => {
       setWishlistIds((prev) => {
@@ -418,6 +461,8 @@ export function App() {
   const path = parsedLocation.pathname;
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
+  const handleAdminAction = hasAdminAccess ? setQuickAction : undefined;
+
   const renderPage = () => {
     if (path === '/') {
       return (
@@ -429,6 +474,8 @@ export function App() {
           banners={banners}
           reviews={reviews}
           wishlistIds={wishlistIds}
+          isAdmin={hasAdminAccess}
+          onAdminAction={handleAdminAction}
           onToggleWishlist={toggleWishlist}
           onNavigate={navigate}
           onSelectProduct={setActiveProduct}
@@ -445,6 +492,8 @@ export function App() {
         <CategoriesDirectoryPage
           categories={categories}
           products={products}
+          isAdmin={hasAdminAccess}
+          onAdminAction={handleAdminAction}
           onNavigate={navigate}
         />
       );
@@ -456,6 +505,8 @@ export function App() {
           categories={categories}
           initialSearch={parsedLocation.searchParams.get('q') || ''}
           wishlistIds={wishlistIds}
+          isAdmin={hasAdminAccess}
+          onAdminAction={handleAdminAction}
           onToggleWishlist={toggleWishlist}
           onSelectProduct={setActiveProduct}
           onQuickAddProduct={quickAddProduct}
@@ -498,11 +549,15 @@ export function App() {
           category={websiteDevCategory}
           allCategories={categories}
           products={products}
+          plans={plans}
           demos={demos}
           wishlistIds={wishlistIds}
+          isAdmin={hasAdminAccess}
+          onAdminAction={handleAdminAction}
           onToggleWishlist={toggleWishlist}
           onSelectProduct={setActiveProduct}
           onQuickAddProduct={quickAddProduct}
+          onSelectPlan={addPlanToCart}
           onBuyDemo={buyDemoNow}
           onNavigate={navigate}
         />
@@ -556,11 +611,15 @@ export function App() {
           category={matchedCategory}
           allCategories={categories}
           products={products}
+          plans={plans}
           demos={demos}
           wishlistIds={wishlistIds}
+          isAdmin={hasAdminAccess}
+          onAdminAction={handleAdminAction}
           onToggleWishlist={toggleWishlist}
           onSelectProduct={setActiveProduct}
           onQuickAddProduct={quickAddProduct}
+          onSelectPlan={addPlanToCart}
           onBuyDemo={buyDemoNow}
           onNavigate={navigate}
         />
@@ -576,6 +635,8 @@ export function App() {
         banners={banners}
         reviews={reviews}
         wishlistIds={wishlistIds}
+        isAdmin={hasAdminAccess}
+        onAdminAction={handleAdminAction}
         onToggleWishlist={toggleWishlist}
         onNavigate={navigate}
         onSelectProduct={setActiveProduct}
@@ -586,7 +647,7 @@ export function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#070D19] text-slate-100">
+    <div className="flex min-h-screen flex-col bg-white text-slate-900">
       <FirebaseStatusBanner />
       <StoreHeader
         currentPath={path}
@@ -631,6 +692,15 @@ export function App() {
         onClearCart={() => setCart([])}
         onNavigate={navigate}
       />
+
+      {hasAdminAccess && quickAction && (
+        <AdminQuickModal
+          key={`${quickAction.kind}-${'product' in quickAction ? quickAction.product.id : 'plan' in quickAction ? quickAction.plan.id : 'category' in quickAction ? quickAction.category.id : 'new'}`}
+          action={quickAction}
+          categories={categories}
+          onClose={() => setQuickAction(null)}
+        />
+      )}
     </div>
   );
 }

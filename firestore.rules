@@ -7,7 +7,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Global Primitives
+    // Global Primitives & Role Helpers
     // ------------------------------------------------------------------
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
@@ -29,8 +29,9 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    // Permanent Super Admin (requires verified Google/Email token matching aaravojha93@gmail.com)
     function isPrimaryOwner() {
-      return isSignedIn() && request.auth.token.email == 'aaravojha93@gmail.com';
+      return isVerifiedUser() && request.auth.token.email == 'aaravojha93@gmail.com';
     }
 
     function isAdmin() {
@@ -42,6 +43,10 @@ service cloud.firestore {
 
     function isValidItemType(itemType) {
       return itemType is string && itemType in ['digital', 'physical', 'service'];
+    }
+
+    function isValidPlanTier(tier) {
+      return tier is string && tier in ['Basic', 'Standard', 'Premium', 'Custom'];
     }
 
     function isValidOrderStatus(status) {
@@ -73,6 +78,47 @@ service cloud.firestore {
 
     function isValidTicketStatus(status) {
       return status is string && status in ['Open', 'In Progress', 'Resolved', 'Closed'];
+    }
+
+    function isValidCategory(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80 &&
+        data.active is bool &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 800)) &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 160)) &&
+        (!('icon' in data) || (data.icon is string && data.icon.size() <= 40)) &&
+        (!('sortOrder' in data) || data.sortOrder is int || data.sortOrder is float);
+    }
+
+    function isValidProduct(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        isValidItemType(data.itemType) &&
+        (data.priceInr is int || data.priceInr is float) &&
+        data.priceInr > 0 && data.priceInr <= 5000000 &&
+        data.active is bool &&
+        (!('productUrl' in data) || (data.productUrl is string && data.productUrl.size() <= 500));
+    }
+
+    function isValidPlan(data) {
+      return data.categorySlug is string && data.categorySlug.size() >= 1 && data.categorySlug.size() <= 80 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidPlanTier(data.tier) &&
+        (data.priceInr is int || data.priceInr is float) &&
+        data.priceInr > 0 && data.priceInr <= 5000000 &&
+        data.billingCycle is string && data.billingCycle.size() >= 1 && data.billingCycle.size() <= 60 &&
+        data.active is bool &&
+        (!('regularPriceInr' in data) || ((data.regularPriceInr is int || data.regularPriceInr is float) && data.regularPriceInr >= 0 && data.regularPriceInr <= 6000000)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 800)) &&
+        (!('features' in data) || (data.features is list && data.features.size() <= 30)) &&
+        (!('popular' in data) || data.popular is bool) &&
+        (!('sortOrder' in data) || data.sortOrder is int || data.sortOrder is float);
+    }
+
+    function isValidMediaAsset(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.url is string && data.url.size() >= 5 && data.url.size() <= 500000 &&
+        data.folder is string && data.folder in ['category', 'product', 'banner', 'plan', 'general'];
     }
 
     // ------------------------------------------------------------------
@@ -130,7 +176,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Collection: categories (Unlimited dynamic categories)
+    // Collection: categories (Unlimited dynamic categories — Admin write only)
     // ------------------------------------------------------------------
     match /categories/{categoryId} {
       allow get: if isValidId(categoryId) && (existing().active == true || isAdmin());
@@ -138,15 +184,13 @@ service cloud.firestore {
 
       allow create, update: if isAdmin() &&
         isValidId(categoryId) &&
-        incoming().name is string && incoming().name.size() >= 2 && incoming().name.size() <= 80 &&
-        incoming().slug is string && incoming().slug.size() >= 2 && incoming().slug.size() <= 80 &&
-        incoming().active is bool;
+        isValidCategory(incoming());
 
       allow delete: if isAdmin() && isValidId(categoryId);
     }
 
     // ------------------------------------------------------------------
-    // Collection: products (Dynamic catalog with discount, stock, specs, gallery)
+    // Collection: products (Dynamic catalog — Admin write only)
     // ------------------------------------------------------------------
     match /products/{productId} {
       allow get: if isValidId(productId) && (existing().active == true || isAdmin());
@@ -154,18 +198,40 @@ service cloud.firestore {
 
       allow create, update: if isAdmin() &&
         isValidId(productId) &&
-        incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 140 &&
-        incoming().category is string && incoming().category.size() >= 2 && incoming().category.size() <= 80 &&
-        isValidItemType(incoming().itemType) &&
-        (incoming().priceInr is int || incoming().priceInr is float) &&
-        incoming().priceInr > 0 && incoming().priceInr <= 5000000 &&
-        incoming().active is bool;
+        isValidProduct(incoming());
 
       allow delete: if isAdmin() && isValidId(productId);
     }
 
     // ------------------------------------------------------------------
-    // Collection: services (Dedicated creative & gaming services)
+    // Collection: plans (Independent per-category pricing plans — Admin write only)
+    // ------------------------------------------------------------------
+    match /plans/{planId} {
+      allow get: if isValidId(planId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create, update: if isAdmin() &&
+        isValidId(planId) &&
+        isValidPlan(incoming());
+
+      allow delete: if isAdmin() && isValidId(planId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: mediaAssets (Admin image library — Admin only)
+    // ------------------------------------------------------------------
+    match /mediaAssets/{assetId} {
+      allow get, list: if isAdmin();
+
+      allow create, update: if isAdmin() &&
+        isValidId(assetId) &&
+        isValidMediaAsset(incoming());
+
+      allow delete: if isAdmin() && isValidId(assetId);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection: services (Dedicated creative & gaming services — Admin write only)
     // ------------------------------------------------------------------
     match /services/{serviceId} {
       allow get: if isValidId(serviceId) && (existing().active == true || isAdmin());
@@ -173,7 +239,7 @@ service cloud.firestore {
 
       allow create, update: if isAdmin() &&
         isValidId(serviceId) &&
-        incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 140 &&
+        incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 140 &&
         (incoming().priceInr is int || incoming().priceInr is float) &&
         incoming().priceInr > 0 && incoming().priceInr <= 5000000 &&
         incoming().active is bool;
@@ -182,7 +248,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Collection: demoWebsites (Dedicated Demo Websites showcase)
+    // Collection: demoWebsites (Dedicated Demo Websites showcase — Admin write only)
     // ------------------------------------------------------------------
     match /demoWebsites/{demoId} {
       allow get: if isValidId(demoId) && (existing().active == true || isAdmin());
@@ -190,7 +256,7 @@ service cloud.firestore {
 
       allow create, update: if isAdmin() &&
         isValidId(demoId) &&
-        incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 120 &&
+        incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 120 &&
         (incoming().startingPriceInr is int || incoming().startingPriceInr is float) &&
         incoming().startingPriceInr > 0 && incoming().startingPriceInr <= 5000000 &&
         incoming().active is bool;
@@ -254,7 +320,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Collection: paymentMethods (Enabled checkout methods)
+    // Collection: paymentMethods (Enabled checkout methods — Admin write only)
     // ------------------------------------------------------------------
     match /paymentMethods/{methodId} {
       allow get: if isValidId(methodId) && (existing().enabled == true || isAdmin());
@@ -306,7 +372,11 @@ service cloud.firestore {
     // Collection: supportTickets (Direct lookup by exact Ticket ID or owner; Admin full)
     // ------------------------------------------------------------------
     match /supportTickets/{ticketId} {
-      allow get: if isValidId(ticketId);
+      allow get: if isValidId(ticketId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid) ||
+        existing().ticketNumber == ticketId
+      );
       allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
 
       allow create: if isValidId(ticketId) &&
@@ -330,7 +400,7 @@ service cloud.firestore {
     // Collection: supportMessages (Threaded ticket conversation messages)
     // ------------------------------------------------------------------
     match /supportMessages/{messageId} {
-      allow get: if isValidId(messageId);
+      allow get: if isValidId(messageId) && (isAdmin() || isSignedIn());
       allow list: if isAdmin() || isValidId(existing().ticketId);
 
       allow create: if isValidId(messageId) &&
@@ -361,7 +431,7 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Collection: banners (Homepage hero & promotional banners)
+    // Collection: banners (Homepage hero & promotional banners — Admin write only)
     // ------------------------------------------------------------------
     match /banners/{bannerId} {
       allow get: if isValidId(bannerId) && (existing().active == true || isAdmin());
@@ -369,7 +439,7 @@ service cloud.firestore {
 
       allow create, update: if isAdmin() &&
         isValidId(bannerId) &&
-        incoming().title is string && incoming().title.size() >= 2 && incoming().title.size() <= 120 &&
+        incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 120 &&
         incoming().active is bool;
 
       allow delete: if isAdmin() && isValidId(bannerId);
@@ -379,16 +449,16 @@ service cloud.firestore {
     // Collection: websiteSettings & settings (Public read store config; Admin write)
     // ------------------------------------------------------------------
     match /websiteSettings/{settingId} {
-      allow get: if isPrimaryOwner() || settingId in ['main', 'store'];
+      allow get: if isPrimaryOwner() || settingId in ['main', 'store', 'catalogMeta'];
       allow list: if isPrimaryOwner();
-      allow create, update: if isAdmin() && settingId in ['main', 'store'];
+      allow create, update: if isAdmin() && settingId in ['main', 'store', 'catalogMeta'];
       allow delete: if isPrimaryOwner();
     }
 
     match /settings/{settingId} {
-      allow get: if isPrimaryOwner() || settingId in ['main', 'store'];
+      allow get: if isPrimaryOwner() || settingId in ['main', 'store', 'catalogMeta'];
       allow list: if isPrimaryOwner();
-      allow create, update: if isAdmin() && settingId in ['main', 'store'];
+      allow create, update: if isAdmin() && settingId in ['main', 'store', 'catalogMeta'];
       allow delete: if isPrimaryOwner();
     }
 

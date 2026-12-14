@@ -174,26 +174,26 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   if (!user) {
     return (
       <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
-        <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-6 sm:p-8">
-          <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <p className="text-xs font-bold tracking-[0.2em] text-sky-600 uppercase">
             RIVO Customer Portal
           </p>
-          <h1 className="mt-1.5 font-display text-2xl font-extrabold text-white">
+          <h1 className="mt-1.5 font-display text-2xl font-extrabold text-slate-950">
             {authMode === 'login' && 'Sign in to your account'}
             {authMode === 'register' && 'Create a RIVO account'}
             {authMode === 'reset' && 'Reset your password'}
           </h1>
-          <p className="mt-1.5 text-xs text-slate-400">
+          <p className="mt-1.5 text-xs text-slate-600">
             Track orders, view payment status, download digital deliverables, and manage your wishlist.
           </p>
 
           {authError && (
-            <div className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               {authError}
             </div>
           )}
           {authInfo && (
-            <div className="mt-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
               {authInfo}
             </div>
           )}
@@ -201,39 +201,39 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
           <form onSubmit={handleAuthSubmit} className="mt-5 space-y-3.5">
             {authMode === 'register' && (
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-300">Full Name</label>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Full Name</label>
                 <input
                   required
                   value={authName}
                   onChange={(e) => setAuthName(e.target.value)}
                   placeholder="Your full name"
-                  className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                 />
               </div>
             )}
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-300">Email</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Email</label>
               <input
                 required
                 type="email"
                 value={authEmail}
                 onChange={(e) => setAuthEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
             </div>
 
             {authMode !== 'reset' && (
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-300">Password</label>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Password</label>
                 <input
                   required
                   type="password"
                   value={authPassword}
                   onChange={(e) => setAuthPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                 />
               </div>
             )}
@@ -241,7 +241,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
             <button
               type="submit"
               disabled={authBusy}
-              className="h-11 w-full rounded-lg bg-sky-500 text-sm font-bold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-60"
+              className="h-11 w-full rounded-lg bg-slate-950 text-sm font-bold text-white transition-colors hover:bg-sky-600 disabled:opacity-60"
             >
               {authBusy
                 ? 'Please wait...'
@@ -258,26 +258,26 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
               type="button"
               disabled={authBusy}
               onClick={handleGoogleSignIn}
-              className="mt-3 h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] text-xs font-bold text-white transition-colors hover:border-sky-400"
+              className="mt-3 h-11 w-full rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 transition-colors hover:border-sky-600 hover:text-sky-700"
             >
               Continue with Google
             </button>
           )}
 
-          <div className="mt-5 flex items-center justify-between border-t border-slate-800 pt-4 text-xs text-slate-400">
+          <div className="mt-5 flex items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-600">
             {authMode === 'login' ? (
               <>
                 <button
                   type="button"
                   onClick={() => setAuthMode('register')}
-                  className="font-semibold text-sky-400 hover:underline"
+                  className="font-semibold text-sky-600 hover:underline"
                 >
                   Create an account
                 </button>
                 <button
                   type="button"
                   onClick={() => setAuthMode('reset')}
-                  className="hover:text-white"
+                  className="hover:text-slate-950"
                 >
                   Forgot password?
                 </button>
@@ -286,7 +286,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
               <button
                 type="button"
                 onClick={() => setAuthMode('login')}
-                className="font-semibold text-sky-400 hover:underline"
+                className="font-semibold text-sky-600 hover:underline"
               >
                 ← Back to Sign In
               </button>
@@ -300,13 +300,13 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
       {/* Header */}
-      <div className="flex flex-col items-start justify-between gap-4 border-b border-slate-800 pb-6 sm:flex-row sm:items-center">
+      <div className="flex flex-col items-start justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">My Account</p>
-          <h1 className="mt-1 font-display text-3xl font-extrabold text-white">
+          <p className="text-xs font-bold tracking-[0.2em] text-sky-600 uppercase">My Account</p>
+          <h1 className="mt-1 font-display text-3xl font-extrabold text-slate-950">
             Welcome, {profile?.displayName || user.displayName || 'RIVO Member'}
           </h1>
-          <p className="mt-1 text-xs text-slate-400">{user.email}</p>
+          <p className="mt-1 text-xs text-slate-500">{user.email}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -314,7 +314,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/admin')}
-              className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 transition-colors hover:bg-sky-400"
+              className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-sky-600"
             >
               <ShieldCheck className="h-4 w-4" />
               Open Admin Panel →
@@ -323,7 +323,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
           <button
             type="button"
             onClick={() => signOutUser()}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0E172A] px-4 py-2 text-xs font-semibold text-slate-200 hover:border-rose-400 hover:text-rose-300"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:border-rose-400 hover:text-rose-600"
           >
             <LogOut className="h-4 w-4" />
             Sign Out
@@ -348,8 +348,8 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
             onClick={() => setTab(key)}
             className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-bold transition-colors ${
               tab === key
-                ? 'border-sky-400 bg-sky-500/15 text-sky-300'
-                : 'border-slate-800 bg-[#0E172A] text-slate-300 hover:border-slate-600'
+                ? 'border-sky-600 bg-sky-50 text-sky-700'
+                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
             }`}
           >
             <Icon className="h-4 w-4" />
@@ -363,18 +363,18 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
         {tab === 'orders' && (
           <div className="space-y-4">
             {loadingData ? (
-              <p className="text-sm text-slate-400">Loading your orders...</p>
+              <p className="text-sm text-slate-500">Loading your orders...</p>
             ) : orders.length === 0 ? (
-              <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-10 text-center">
-                <Package className="mx-auto h-9 w-9 text-slate-500" />
-                <p className="mt-3 font-display text-lg font-bold text-white">No orders yet</p>
-                <p className="mt-1 text-xs text-slate-400">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-10 text-center">
+                <Package className="mx-auto h-9 w-9 text-slate-400" />
+                <p className="mt-3 font-display text-lg font-bold text-slate-950">No orders yet</p>
+                <p className="mt-1 text-xs text-slate-600">
                   Orders placed while signed in appear here with live tracking and digital downloads.
                 </p>
                 <button
                   type="button"
                   onClick={() => onNavigate('/products')}
-                  className="mt-4 rounded-lg bg-sky-500 px-5 py-2.5 text-xs font-bold text-slate-950"
+                  className="mt-4 rounded-lg bg-slate-950 px-5 py-2.5 text-xs font-bold text-white hover:bg-sky-600"
                 >
                   Browse Store
                 </button>
@@ -385,12 +385,12 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                 return (
                   <div
                     key={ord.id}
-                    className="rounded-2xl border border-slate-800 bg-[#0E172A] p-5"
+                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
                       <div>
-                        <p className="font-mono text-sm font-bold text-sky-400">{ord.orderCode}</p>
-                        <p className="text-xs text-slate-400">
+                        <p className="font-mono text-sm font-bold text-sky-700">{ord.orderCode}</p>
+                        <p className="text-xs text-slate-500">
                           {new Date(ord.createdAtMs).toLocaleDateString('en-IN', {
                             day: '2-digit',
                             month: 'short',
@@ -398,12 +398,12 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                           })}
                         </p>
                       </div>
-                      <div className="flex items-center gap-4 text-xs">
+                      <div className="flex items-center gap-4 text-xs text-slate-600">
                         <span>
                           Payment:{' '}
-                          <strong className="text-amber-400">{ord.paymentStatus}</strong>
+                          <strong className="text-amber-600">{ord.paymentStatus}</strong>
                         </span>
-                        <span className="font-display text-lg font-extrabold text-white tabular-nums">
+                        <span className="font-display text-lg font-extrabold text-slate-950 tabular-nums">
                           {formatInr(ord.totalInr)}
                         </span>
                       </div>
@@ -416,12 +416,12 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                           <div key={st}>
                             <div
                               className={`h-1.5 rounded-full ${
-                                idx <= activeIdx ? 'bg-sky-400' : 'bg-slate-800'
+                                idx <= activeIdx ? 'bg-sky-600' : 'bg-slate-200'
                               }`}
                             />
                             <p
                               className={`mt-1.5 font-semibold ${
-                                idx <= activeIdx ? 'text-white' : 'text-slate-500'
+                                idx <= activeIdx ? 'text-slate-950' : 'text-slate-400'
                               }`}
                             >
                               {st}
@@ -432,13 +432,13 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                     )}
 
                     {/* Line Items */}
-                    <div className="mt-4 space-y-1.5 text-xs text-slate-300">
+                    <div className="mt-4 space-y-1.5 text-xs text-slate-700">
                       {ord.items.map((it, i) => (
                         <div key={i} className="flex justify-between">
                           <span>
                             {it.title} ({it.variantLabel}) × {it.quantity}
                           </span>
-                          <span className="font-mono tabular-nums">
+                          <span className="font-mono font-semibold text-slate-900 tabular-nums">
                             {formatInr(it.unitPriceInr * it.quantity)}
                           </span>
                         </div>
@@ -446,7 +446,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                     </div>
 
                     {(ord.trackingCode || ord.digitalDeliveryNote) && (
-                      <div className="mt-4 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-200 space-y-1">
+                      <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900 space-y-1">
                         {ord.trackingCode && (
                           <p>
                             Courier Tracking: <strong className="font-mono">{ord.trackingCode}</strong>
@@ -463,13 +463,13 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
         )}
 
         {tab === 'payments' && (
-          <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0E172A]">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
             {payments.length === 0 ? (
-              <p className="p-8 text-center text-sm text-slate-400">No payment records yet.</p>
+              <p className="p-8 text-center text-sm text-slate-500">No payment records yet.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800 bg-[#070D19] text-slate-400 uppercase">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase">
                     <tr>
                       <th className="px-4 py-3">Order</th>
                       <th className="px-4 py-3">Method</th>
@@ -478,20 +478,20 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                       <th className="px-4 py-3">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800">
+                  <tbody className="divide-y divide-slate-200">
                     {payments.map((p) => (
                       <tr key={p.id}>
-                        <td className="px-4 py-3 font-mono font-bold text-sky-400">
+                        <td className="px-4 py-3 font-mono font-bold text-sky-700">
                           {p.orderCode}
                         </td>
-                        <td className="px-4 py-3 text-slate-200">{p.methodName}</td>
-                        <td className="px-4 py-3 font-mono text-slate-400">
+                        <td className="px-4 py-3 text-slate-800">{p.methodName}</td>
+                        <td className="px-4 py-3 font-mono text-slate-500">
                           {p.transactionId || '—'}
                         </td>
-                        <td className="px-4 py-3 font-mono font-bold text-white tabular-nums">
+                        <td className="px-4 py-3 font-mono font-bold text-slate-950 tabular-nums">
                           {formatInr(p.amountInr)}
                         </td>
-                        <td className="px-4 py-3 font-semibold text-amber-400">{p.status}</td>
+                        <td className="px-4 py-3 font-semibold text-amber-600">{p.status}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -504,30 +504,30 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
         {tab === 'wishlist' && (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {wishlistProducts.length === 0 ? (
-              <div className="col-span-full rounded-2xl border border-slate-800 bg-[#0E172A] p-10 text-center text-sm text-slate-400">
+              <div className="col-span-full rounded-2xl border border-slate-200 bg-slate-50 p-10 text-center text-sm text-slate-500">
                 Your wishlist is empty. Tap the heart icon on any product to save it here.
               </div>
             ) : (
               wishlistProducts.map((p) => (
                 <div
                   key={p.id}
-                  className="flex flex-col rounded-xl border border-slate-800 bg-[#0E172A] p-4"
+                  className="flex flex-col rounded-xl border border-slate-200 bg-white p-4"
                 >
                   <img
                     src={p.imageUrl}
                     alt={p.title}
                     referrerPolicy="no-referrer"
-                    className="aspect-[16/10] w-full rounded-lg object-cover bg-slate-950"
+                    className="aspect-[16/10] w-full rounded-lg bg-slate-100 object-cover"
                   />
-                  <h3 className="mt-3 font-display text-sm font-bold text-white">{p.title}</h3>
-                  <p className="mt-1 font-mono text-sm font-bold text-sky-400 tabular-nums">
+                  <h3 className="mt-3 font-display text-sm font-bold text-slate-950">{p.title}</h3>
+                  <p className="mt-1 font-mono text-sm font-bold text-sky-700 tabular-nums">
                     {formatInr(p.priceInr)}
                   </p>
                   <div className="mt-4 flex gap-2">
                     <button
                       type="button"
                       onClick={() => onQuickAddProduct(p)}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-500 py-2 text-xs font-bold text-slate-950"
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-slate-950 py-2 text-xs font-bold text-white hover:bg-sky-600"
                     >
                       <ShoppingCart className="h-3.5 w-3.5" /> Add to Cart
                     </button>
@@ -535,7 +535,7 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                       type="button"
                       onClick={() => onToggleWishlist(p.id)}
                       aria-label="Remove from wishlist"
-                      className="rounded-lg border border-slate-700 px-3 text-slate-400 hover:text-rose-400"
+                      className="rounded-lg border border-slate-300 bg-white px-3 text-slate-500 hover:border-rose-400 hover:text-rose-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -552,32 +552,32 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('/support')}
-                className="rounded-lg bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                className="rounded-lg bg-slate-950 px-4 py-2 text-xs font-bold text-white hover:bg-sky-600"
               >
                 + Open New Support Ticket
               </button>
             </div>
             {tickets.length === 0 ? (
-              <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-8 text-center text-sm text-slate-400">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
                 No support tickets submitted under this account yet.
               </div>
             ) : (
               tickets.map((t) => (
                 <div
                   key={t.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#0E172A] p-4"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
                   <div>
-                    <p className="font-mono text-xs font-bold text-sky-400">{t.ticketNumber}</p>
-                    <p className="font-display text-sm font-bold text-white">{t.subject}</p>
-                    <p className="text-xs text-slate-400">{t.category}</p>
+                    <p className="font-mono text-xs font-bold text-sky-700">{t.ticketNumber}</p>
+                    <p className="font-display text-sm font-bold text-slate-950">{t.subject}</p>
+                    <p className="text-xs text-slate-500">{t.category}</p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold text-amber-400">{t.status}</span>
+                    <span className="text-xs font-bold text-amber-600">{t.status}</span>
                     <button
                       type="button"
                       onClick={() => onNavigate(`/support?ticket=${t.ticketNumber}`)}
-                      className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-white hover:border-sky-400"
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:border-sky-600 hover:text-sky-700"
                     >
                       Open Thread →
                     </button>
@@ -591,12 +591,12 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
         {tab === 'profile' && (
           <form
             onSubmit={handleSaveProfile}
-            className="max-w-2xl space-y-4 rounded-2xl border border-slate-800 bg-[#0E172A] p-6"
+            className="max-w-2xl space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-6"
           >
-            <h2 className="font-display text-lg font-bold text-white">Profile &amp; Saved Address</h2>
+            <h2 className="font-display text-lg font-bold text-slate-950">Profile &amp; Saved Address</h2>
             {profileSavedMsg && (
-              <div className="flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-300">
-                <CheckCircle2 className="h-4 w-4" />
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 {profileSavedMsg}
               </div>
             )}
@@ -605,44 +605,44 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                 value={editProfile.displayName}
                 onChange={(e) => setEditProfile({ ...editProfile, displayName: e.target.value })}
                 placeholder="Display Name"
-                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
               <input
                 value={editProfile.phone}
                 onChange={(e) => setEditProfile({ ...editProfile, phone: e.target.value })}
                 placeholder="Phone / WhatsApp"
-                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
             </div>
             <input
               value={editProfile.address}
               onChange={(e) => setEditProfile({ ...editProfile, address: e.target.value })}
               placeholder="Street Address"
-              className="h-10 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
             />
             <div className="grid gap-3 sm:grid-cols-3">
               <input
                 value={editProfile.city}
                 onChange={(e) => setEditProfile({ ...editProfile, city: e.target.value })}
                 placeholder="City"
-                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
               <input
                 value={editProfile.state}
                 onChange={(e) => setEditProfile({ ...editProfile, state: e.target.value })}
                 placeholder="State"
-                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
               <input
                 value={editProfile.pinCode}
                 onChange={(e) => setEditProfile({ ...editProfile, pinCode: e.target.value })}
                 placeholder="PIN Code"
-                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              className="rounded-lg bg-sky-500 px-6 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+              className="rounded-lg bg-slate-950 px-6 py-2.5 text-xs font-bold text-white transition-colors hover:bg-sky-600"
             >
               Save Profile Changes
             </button>

@@ -137,91 +137,92 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#090B10] text-zinc-100">
+    <div className="min-h-screen bg-white text-slate-900">
       {/* =====================================================================
-          1. DEDICATED JERSEYS BOUTIQUE HERO
+          1. DEDICATED JERSEYS BOUTIQUE HERO (WHITE CANVAS + EDITORIAL SPLIT)
          ===================================================================== */}
-      <section className="relative overflow-hidden border-b border-zinc-800/80">
-        <div className="absolute inset-0">
-          <img
-            src={RIVO_JERSEYS_HERO_IMAGE}
-            alt="RIVO Jerseys Flagship Boutique"
-            referrerPolicy="no-referrer"
-            className="h-full w-full object-cover object-center opacity-55"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#090B10] via-[#090B10]/85 to-[#090B10]/45" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#090B10] via-transparent to-[#090B10]/45" />
-        </div>
-
-        <div className="relative mx-auto max-w-7xl px-4 pt-8 pb-14 sm:px-6 sm:pt-10 sm:pb-20 lg:px-8 lg:pb-24">
-          {/* Quiet return link to RIVO Marketplace */}
-          <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+      <section className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 pt-7 pb-12 sm:px-6 sm:pt-9 sm:pb-16 lg:px-8">
+          {/* Quiet return bar */}
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
             <button
               type="button"
               onClick={() => onNavigate('/')}
-              className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-300 transition-colors hover:text-white whitespace-nowrap"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 transition-colors hover:text-slate-950 whitespace-nowrap"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to RIVO Marketplace
             </button>
-            <div className="flex items-center gap-3 text-xs text-zinc-400">
+            <div className="flex items-center gap-3 text-xs text-slate-500">
               <span>RIVO Apparel Division</span>
               <span aria-hidden="true">·</span>
               <span>Pan-India Shipping &amp; COD</span>
             </div>
           </div>
 
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold tracking-[0.18em] text-rose-400">
-              RIVO Jerseys · Matchday &amp; Streetwear Store
-            </p>
+          <div className="grid items-stretch gap-8 lg:grid-cols-12 lg:gap-10">
+            {/* Left Copy */}
+            <div className="flex flex-col justify-center lg:col-span-6">
+              <p className="text-xs font-semibold tracking-[0.18em] text-rose-600">
+                RIVO Jerseys · Matchday &amp; Streetwear Store
+              </p>
 
-            <h1 className="mt-3 font-display text-4xl font-black leading-[1.04] tracking-tight text-white [text-wrap:balance] sm:text-5xl lg:text-[56px]">
-              Official Kits, Retro Drops &amp; Custom Squad Jerseys.
-            </h1>
+              <h1 className="mt-3 font-display text-4xl font-black leading-[1.04] tracking-tight text-slate-950 [text-wrap:balance] sm:text-5xl">
+                Official Kits, Retro Drops &amp; Custom Squad Jerseys.
+              </h1>
 
-            <p className="mt-5 max-w-xl text-sm leading-relaxed text-zinc-300 sm:text-base">
-              A dedicated jersey storefront built right inside RIVO. Engineered breathable fabrics, crisp stitched crests, and authentic matchday silhouettes shipped across India.
-            </p>
+              <p className="mt-5 max-w-xl text-sm leading-relaxed text-slate-600 sm:text-base">
+                A dedicated jersey storefront built right inside RIVO. Engineered breathable fabrics, crisp stitched crests, and authentic matchday silhouettes shipped across India.
+              </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3.5">
-              <button
-                type="button"
-                onClick={() => scrollToSection('jerseys-collection')}
-                className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-rose-500 whitespace-nowrap"
-              >
-                {allJerseys.length > 0 ? `Shop Jerseys (${allJerseys.length})` : 'Explore Collection'}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => scrollToSection('jersey-size-guide')}
-                className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#11151E]/90 px-5 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-zinc-400 whitespace-nowrap"
-              >
-                <Ruler className="h-4 w-4 text-zinc-300" />
-                Size &amp; Fit Guide
-              </button>
-
-              {isAdmin && (
+              <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <button
                   type="button"
-                  onClick={() => onNavigate('/admin')}
-                  className="inline-flex items-center gap-2 rounded-lg border border-rose-500/50 bg-rose-500/15 px-5 py-3 text-sm font-bold text-rose-200 transition-colors hover:bg-rose-500/25 whitespace-nowrap"
+                  onClick={() => scrollToSection('jerseys-collection')}
+                  className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-rose-700 whitespace-nowrap"
                 >
-                  <Plus className="h-4 w-4" />
-                  Add Jerseys in Admin
+                  {allJerseys.length > 0 ? `Shop Jerseys (${allJerseys.length})` : 'Explore Collection'}
+                  <ArrowRight className="h-4 w-4" />
                 </button>
-              )}
+
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('jersey-size-guide')}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition-colors hover:border-slate-900 hover:text-slate-950 whitespace-nowrap"
+                >
+                  <Ruler className="h-4 w-4 text-slate-600" />
+                  Size &amp; Fit Guide
+                </button>
+
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/admin')}
+                    className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-5 py-3 text-sm font-bold text-rose-700 transition-colors hover:bg-rose-100 whitespace-nowrap"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add Jerseys in Admin
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-9 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 pt-5 text-xs text-slate-500">
+                <span>Breathable 220 GSM Mesh</span>
+                <span aria-hidden="true">·</span>
+                <span>Cash on Delivery &amp; Verified UPI</span>
+                <span aria-hidden="true">·</span>
+                <span>7-Day Size Exchange</span>
+              </div>
             </div>
 
-            {/* Clean unboxed store metadata strip */}
-            <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-zinc-800/90 pt-6 text-xs text-zinc-400">
-              <span>Breathable 220 GSM Mesh</span>
-              <span aria-hidden="true">·</span>
-              <span>Cash on Delivery &amp; Verified UPI</span>
-              <span aria-hidden="true">·</span>
-              <span>7-Day Size Exchange</span>
+            {/* Right Campaign Visual */}
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 lg:col-span-6">
+              <img
+                src={RIVO_JERSEYS_HERO_IMAGE}
+                alt="RIVO Jerseys Flagship Boutique"
+                referrerPolicy="no-referrer"
+                className="h-full min-h-[260px] w-full object-cover object-center"
+              />
             </div>
           </div>
         </div>
@@ -234,18 +235,18 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
         id="jerseys-collection"
         className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8"
       >
-        <div className="flex flex-col justify-between gap-4 border-b border-zinc-800/90 pb-6 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end">
           <div>
-            <p className="text-xs font-semibold tracking-wider text-rose-400">
+            <p className="text-xs font-semibold tracking-wider text-rose-600">
               The Locker Room
             </p>
-            <h2 className="mt-1.5 font-display text-2xl font-extrabold text-white sm:text-3xl">
+            <h2 className="mt-1.5 font-display text-2xl font-extrabold text-slate-950 sm:text-3xl">
               Jerseys Collection
             </h2>
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-zinc-400">
-            <span className="font-mono tabular-nums text-zinc-200">
+          <div className="flex items-center gap-3 text-xs text-slate-500">
+            <span className="font-mono font-semibold tabular-nums text-slate-800">
               {filteredJerseys.length} {filteredJerseys.length === 1 ? 'jersey' : 'jerseys'} available
             </span>
             {isAdmin && (
@@ -254,7 +255,7 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('/admin')}
-                  className="font-semibold text-rose-400 transition-colors hover:text-rose-300"
+                  className="font-semibold text-rose-600 transition-colors hover:text-rose-700"
                 >
                   Manage Inventory
                 </button>
@@ -265,21 +266,19 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
 
         {/* Interactive Collection Filter Bar (shown when jerseys exist) */}
         {allJerseys.length > 0 && (
-          <div className="mt-6 flex flex-col gap-3 rounded-xl border border-zinc-800 bg-[#11151E] p-4 lg:flex-row lg:items-center lg:justify-between">
-            {/* Search */}
+          <div className="mt-6 flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative flex-1 lg:max-w-xs">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search club, player, edition..."
-                className="h-10 w-full rounded-lg border border-zinc-800 bg-[#090B10] pl-9 pr-3 text-sm text-white placeholder:text-zinc-500 focus:border-rose-500 focus:outline-none"
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:outline-none"
               />
             </div>
 
-            {/* Interactive Size Filter Segmented Control */}
-            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#090B10] p-1">
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
               {JERSEY_SIZE_OPTIONS.map((sz) => (
                 <button
                   key={sz}
@@ -288,7 +287,7 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                   className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     selectedSize === sz
                       ? 'bg-rose-600 text-white'
-                      : 'text-zinc-400 hover:text-white'
+                      : 'text-slate-600 hover:text-slate-950'
                   }`}
                 >
                   {sz === 'All' ? 'All Sizes' : sz}
@@ -296,15 +295,14 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
               ))}
             </div>
 
-            {/* Stock & Sort Controls */}
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setStockFilter((cur) => (cur === 'all' ? 'in-stock' : 'all'))}
                 className={`h-10 rounded-lg border px-3.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   stockFilter === 'in-stock'
-                    ? 'border-rose-500 bg-rose-500/15 text-rose-200'
-                    : 'border-zinc-800 bg-[#090B10] text-zinc-300 hover:border-zinc-600'
+                    ? 'border-rose-600 bg-rose-50 text-rose-700'
+                    : 'border-slate-300 bg-white text-slate-700 hover:border-slate-900'
                 }`}
               >
                 In Stock Only
@@ -316,7 +314,7 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                   setSortBy(e.target.value as 'featured' | 'price-asc' | 'price-desc' | 'latest')
                 }
                 aria-label="Sort jerseys"
-                className="h-10 rounded-lg border border-zinc-800 bg-[#090B10] px-3 text-xs font-semibold text-zinc-200 focus:border-rose-500 focus:outline-none"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 focus:border-rose-500 focus:outline-none"
               >
                 <option value="featured">Sort: Featured</option>
                 <option value="latest">Newest Drops</option>
@@ -329,18 +327,18 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
 
         {/* Collection Content: Empty State (0 Jerseys Yet) OR Boutique 3-Column Grid */}
         {allJerseys.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-zinc-800/90 bg-[#11151E] px-6 py-16 text-center sm:px-12">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl border border-zinc-800 bg-[#090B10] text-rose-400">
+          <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 px-6 py-16 text-center sm:px-12">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl border border-slate-200 bg-white text-rose-600 shadow-xs">
               <ShoppingBag className="h-6 w-6" />
             </div>
 
-            <p className="mt-5 text-xs font-semibold tracking-widest text-rose-400">
+            <p className="mt-5 text-xs font-semibold tracking-widest text-rose-600">
               First Drop Preparing
             </p>
-            <h3 className="mt-2 font-display text-2xl font-bold text-white sm:text-3xl">
+            <h3 className="mt-2 font-display text-2xl font-bold text-slate-950 sm:text-3xl">
               New Jerseys Arriving Soon
             </h3>
-            <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-zinc-400">
+            <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-slate-600">
               Our curated matchday, retro football, cricket, and esports jerseys are being stocked right now. Every jersey published from the RIVO Admin Panel will appear here automatically with size selection, live pricing, and instant checkout.
             </p>
 
@@ -349,7 +347,7 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('/admin')}
-                  className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-rose-500 whitespace-nowrap"
+                  className="inline-flex items-center gap-2 rounded-lg bg-rose-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-rose-700 whitespace-nowrap"
                 >
                   <Plus className="h-4 w-4" />
                   Add Your First Jersey
@@ -360,34 +358,34 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                 href={whatsappJerseyInquiry}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 bg-[#090B10] px-5 py-3 text-sm font-semibold text-zinc-100 transition-colors hover:border-rose-500 whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-900 transition-colors hover:border-rose-500 whitespace-nowrap"
               >
-                <MessageCircle className="h-4 w-4 text-emerald-400" />
+                <MessageCircle className="h-4 w-4 text-emerald-600" />
                 Request a Jersey on WhatsApp
               </a>
 
               <button
                 type="button"
                 onClick={() => scrollToSection('jersey-size-guide')}
-                className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 px-5 py-3 text-sm font-semibold text-zinc-300 transition-colors hover:border-zinc-600 hover:text-white whitespace-nowrap"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-900 hover:text-slate-950 whitespace-nowrap"
               >
                 View Size Chart
               </button>
             </div>
 
             {isAdmin && (
-              <p className="mx-auto mt-6 max-w-md text-xs text-zinc-500">
+              <p className="mx-auto mt-6 max-w-md text-xs text-slate-500">
                 Admin tip: Open Admin Panel → Products, choose category{' '}
-                <span className="font-semibold text-zinc-300">Jerseys</span>, upload your jersey photos, add sizes (S, M, L, XL, XXL), and click Publish.
+                <span className="font-semibold text-slate-800">Jerseys</span>, upload your jersey photos, add sizes (S, M, L, XL, XXL), and click Publish.
               </p>
             )}
           </div>
         ) : filteredJerseys.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-zinc-800 bg-[#11151E] p-12 text-center">
-            <p className="font-display text-lg font-bold text-white">
+          <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-12 text-center">
+            <p className="font-display text-lg font-bold text-slate-950">
               No jerseys match your current filters
             </p>
-            <p className="mt-1.5 text-sm text-zinc-400">
+            <p className="mt-1.5 text-sm text-slate-600">
               Try switching size filter or clearing your search query.
             </p>
             <button
@@ -397,7 +395,7 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                 setSelectedSize('All');
                 setStockFilter('all');
               }}
-              className="mt-5 rounded-lg bg-rose-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-rose-500"
+              className="mt-5 rounded-lg bg-rose-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-rose-700"
             >
               Reset Filters
             </button>
@@ -416,14 +414,14 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
               return (
                 <article
                   key={jersey.id}
-                  className={`group flex flex-col overflow-hidden rounded-xl border bg-[#11151E] transition-all duration-200 ${
+                  className={`group flex flex-col overflow-hidden rounded-xl border bg-white transition-all duration-200 ${
                     isUnavailable
-                      ? 'border-zinc-800/70 opacity-75'
-                      : 'border-zinc-800/90 hover:-translate-y-0.5 hover:border-zinc-600'
+                      ? 'border-slate-200 opacity-75'
+                      : 'border-slate-200 hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-md'
                   }`}
                 >
                   {/* 4:3 Uniform Boutique Product Frame */}
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#090B10]">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
                     <button
                       type="button"
                       onClick={() => onSelectProduct(jersey)}
@@ -444,8 +442,8 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                       aria-label={isWishlisted ? 'Remove from wishlist' : 'Save jersey'}
                       className={`absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-lg border backdrop-blur-md transition-colors ${
                         isWishlisted
-                          ? 'border-rose-500 bg-rose-600 text-white'
-                          : 'border-zinc-700/80 bg-[#090B10]/75 text-zinc-200 hover:border-rose-400 hover:text-rose-300'
+                          ? 'border-rose-600 bg-rose-600 text-white'
+                          : 'border-slate-200 bg-white/90 text-slate-700 hover:border-rose-500 hover:text-rose-600'
                       }`}
                     >
                       <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
@@ -454,9 +452,9 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
 
                   {/* Clean Metadata & Purchase Footer */}
                   <div className="flex flex-1 flex-col p-5">
-                    <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                       <span>{jersey.deliveryEstimate || 'Express Delivery'}</span>
-                      <span className={isUnavailable ? 'text-amber-400' : 'text-emerald-400'}>
+                      <span className={isUnavailable ? 'font-semibold text-amber-600' : 'font-semibold text-emerald-600'}>
                         {isUnavailable ? 'Sold Out' : 'In Stock'}
                       </span>
                     </div>
@@ -464,24 +462,24 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectProduct(jersey)}
-                      className="mt-2 text-left font-display text-base font-bold leading-snug text-white transition-colors hover:text-rose-300"
+                      className="mt-2 text-left font-display text-base font-bold leading-snug text-slate-950 transition-colors hover:text-rose-600"
                     >
                       {jersey.title}
                     </button>
 
                     {sizeLabels.length > 0 && (
-                      <p className="mt-1.5 text-xs text-zinc-400">
+                      <p className="mt-1.5 text-xs text-slate-500">
                         Sizes: {sizeLabels.join(' · ')}
                       </p>
                     )}
 
                     <div className="mt-auto flex items-center justify-between gap-3 pt-5">
                       <div className="flex items-baseline gap-2">
-                        <span className="font-mono text-lg font-bold text-white tabular-nums">
+                        <span className="font-mono text-lg font-bold text-slate-950 tabular-nums">
                           {formatInr(jersey.priceInr)}
                         </span>
                         {hasDiscount && (
-                          <span className="font-mono text-xs text-zinc-500 line-through tabular-nums">
+                          <span className="font-mono text-xs text-slate-400 line-through tabular-nums">
                             {formatInr(jersey.regularPriceInr)}
                           </span>
                         )}
@@ -493,8 +491,8 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                         onClick={() => onQuickAddProduct(jersey)}
                         className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
                           isUnavailable
-                            ? 'cursor-not-allowed bg-zinc-800 text-zinc-500'
-                            : 'bg-rose-600 text-white hover:bg-rose-500'
+                            ? 'cursor-not-allowed bg-slate-200 text-slate-500'
+                            : 'bg-rose-600 text-white hover:bg-rose-700'
                         }`}
                       >
                         <ShoppingBag className="h-3.5 w-3.5" />
@@ -514,13 +512,13 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
          ===================================================================== */}
       <section
         id="jersey-size-guide"
-        className="border-t border-zinc-800/80 bg-[#0C0F17] py-16"
+        className="border-t border-slate-200 bg-slate-50 py-16"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-stretch gap-8 lg:grid-cols-12">
             {/* Left: Fabric & Quality Editorial Card */}
-            <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-[#11151E] lg:col-span-5">
-              <div className="aspect-[4/3] w-full overflow-hidden bg-[#090B10]">
+            <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-5">
+              <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
                 <img
                   src={RIVO_JERSEYS_FABRIC_IMAGE}
                   alt="Breathable mesh jersey weave and stitched crest craftsmanship"
@@ -530,30 +528,30 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
               </div>
               <div className="flex flex-1 flex-col justify-between p-6">
                 <div>
-                  <p className="text-xs font-semibold tracking-wider text-rose-400">
+                  <p className="text-xs font-semibold tracking-wider text-rose-600">
                     Fabric &amp; Finish
                   </p>
-                  <h3 className="mt-1.5 font-display text-xl font-bold text-white">
+                  <h3 className="mt-1.5 font-display text-xl font-bold text-slate-950">
                     Engineered for Sweat, Street &amp; Longevity
                   </h3>
-                  <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
                     Micro-perforated moisture-wicking panels, anti-peel heat-pressed or embroidered crests, and reinforced collar rib stitching designed to survive weekly matchdays.
                   </p>
                 </div>
 
-                <div className="mt-6 grid grid-cols-2 gap-4 border-t border-zinc-800 pt-5 text-xs">
+                <div className="mt-6 grid grid-cols-2 gap-4 border-t border-slate-200 pt-5 text-xs">
                   <div className="flex items-start gap-2.5">
-                    <Truck className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                    <Truck className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                     <div>
-                      <p className="font-semibold text-white">Pan-India Delivery</p>
-                      <p className="mt-0.5 text-zinc-400">COD &amp; UPI accepted</p>
+                      <p className="font-semibold text-slate-950">Pan-India Delivery</p>
+                      <p className="mt-0.5 text-slate-500">COD &amp; UPI accepted</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-2.5">
-                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                     <div>
-                      <p className="font-semibold text-white">7-Day Size Swap</p>
-                      <p className="mt-0.5 text-zinc-400">Hassle-free fit exchange</p>
+                      <p className="font-semibold text-slate-950">7-Day Size Swap</p>
+                      <p className="mt-0.5 text-slate-500">Hassle-free fit exchange</p>
                     </div>
                   </div>
                 </div>
@@ -561,28 +559,28 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
             </div>
 
             {/* Right: Interactive Size & Fit Guide */}
-            <div className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-[#11151E] p-6 sm:p-8 lg:col-span-7">
+            <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-7">
               <div>
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <p className="text-xs font-semibold tracking-wider text-rose-400">
+                    <p className="text-xs font-semibold tracking-wider text-rose-600">
                       Size &amp; Fit Reference
                     </p>
-                    <h3 className="mt-1.5 font-display text-2xl font-bold text-white">
+                    <h3 className="mt-1.5 font-display text-2xl font-bold text-slate-950">
                       Find Your Exact Jersey Fit
                     </h3>
                   </div>
 
                   {/* Interactive Fit & Unit Controls */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1 rounded-lg bg-[#090B10] p-1">
+                    <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
                       <button
                         type="button"
                         onClick={() => setFitMode('regular')}
                         className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                           fitMode === 'regular'
                             ? 'bg-rose-600 text-white'
-                            : 'text-zinc-400 hover:text-white'
+                            : 'text-slate-600 hover:text-slate-950'
                         }`}
                       >
                         Match Fit
@@ -593,21 +591,21 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                         className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                           fitMode === 'oversized'
                             ? 'bg-rose-600 text-white'
-                            : 'text-zinc-400 hover:text-white'
+                            : 'text-slate-600 hover:text-slate-950'
                         }`}
                       >
                         Oversized Fit
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1 rounded-lg bg-[#090B10] p-1">
+                    <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1">
                       <button
                         type="button"
                         onClick={() => setUnitMode('in')}
                         className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                           unitMode === 'in'
-                            ? 'bg-zinc-700 text-white'
-                            : 'text-zinc-400 hover:text-white'
+                            ? 'bg-slate-900 text-white'
+                            : 'text-slate-600 hover:text-slate-950'
                         }`}
                       >
                         IN
@@ -617,8 +615,8 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                         onClick={() => setUnitMode('cm')}
                         className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                           unitMode === 'cm'
-                            ? 'bg-zinc-700 text-white'
-                            : 'text-zinc-400 hover:text-white'
+                            ? 'bg-slate-900 text-white'
+                            : 'text-slate-600 hover:text-slate-950'
                         }`}
                       >
                         CM
@@ -631,26 +629,26 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                 <div className="mt-6 overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-zinc-800 text-xs font-semibold text-zinc-400">
+                      <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500">
                         <th className="py-3 pr-4">Size</th>
                         <th className="py-3 px-4">Chest</th>
                         <th className="py-3 px-4">Length</th>
                         <th className="py-3 pl-4">Shoulder</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-800/70 font-mono tabular-nums">
+                    <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
                       {activeSizeChart.map((row) => (
-                        <tr key={row.size} className="transition-colors hover:bg-zinc-900/60">
-                          <td className="py-3.5 pr-4 font-display font-bold text-white">
+                        <tr key={row.size} className="transition-colors hover:bg-slate-50">
+                          <td className="py-3.5 pr-4 font-display font-bold text-slate-950">
                             {row.size}
                           </td>
-                          <td className="py-3.5 px-4 text-zinc-200">
+                          <td className="py-3.5 px-4 text-slate-700">
                             {formatMeasure(row.chestIn)}
                           </td>
-                          <td className="py-3.5 px-4 text-zinc-200">
+                          <td className="py-3.5 px-4 text-slate-700">
                             {formatMeasure(row.lengthIn)}
                           </td>
-                          <td className="py-3.5 pl-4 text-zinc-200">
+                          <td className="py-3.5 pl-4 text-slate-700">
                             {formatMeasure(row.shoulderIn)}
                           </td>
                         </tr>
@@ -660,7 +658,7 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
                 </div>
               </div>
 
-              <p className="mt-6 border-t border-zinc-800 pt-4 text-xs leading-relaxed text-zinc-400">
+              <p className="mt-6 border-t border-slate-200 pt-4 text-xs leading-relaxed text-slate-500">
                 Fit tip: If you prefer a relaxed streetwear drape over hoodies, choose one size up in Match Fit or pick our Oversized Fit cut.
               </p>
             </div>
@@ -672,16 +670,16 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
           4. CUSTOM SQUAD & BULK JERSEY ORDERS CALLOUT
          ===================================================================== */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-zinc-800 bg-[#11151E] p-6 sm:flex-row sm:items-center sm:p-8">
+        <div className="flex flex-col items-start justify-between gap-6 rounded-2xl border border-slate-200 bg-slate-50 p-6 sm:flex-row sm:items-center sm:p-8">
           <div className="max-w-2xl">
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-rose-400">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-rose-600">
               <Sparkles className="h-3.5 w-3.5" />
               Custom Team &amp; Esports Kits
             </p>
-            <h3 className="mt-1.5 font-display text-xl font-bold text-white sm:text-2xl">
+            <h3 className="mt-1.5 font-display text-xl font-bold text-slate-950 sm:text-2xl">
               Need Custom Name, Number or Squad Jerseys?
             </h3>
-            <p className="mt-2 text-sm text-zinc-400">
+            <p className="mt-2 text-sm text-slate-600">
               Message RIVO directly on WhatsApp for custom football club kits, college tournament jerseys, or esports roster jerseys with custom gamer tags.
             </p>
           </div>
@@ -689,7 +687,7 @@ export const JerseysShopPage: React.FC<JerseysShopPageProps> = ({
             href={whatsappJerseyInquiry}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-rose-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-rose-500 whitespace-nowrap"
+            className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-rose-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-rose-700 whitespace-nowrap"
           >
             <MessageCircle className="h-4 w-4" />
             WhatsApp Team Orders

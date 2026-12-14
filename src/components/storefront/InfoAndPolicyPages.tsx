@@ -24,33 +24,33 @@ export const AboutPage: React.FC<{
   onNavigate: (path: string) => void;
 }> = ({ settings, onNavigate }) => (
   <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
-    <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">About RIVO</p>
-    <h1 className="mt-2 font-display text-3xl font-extrabold text-white sm:text-5xl">
+    <p className="text-xs font-bold tracking-[0.2em] text-sky-600 uppercase">About RIVO</p>
+    <h1 className="mt-2 font-display text-3xl font-extrabold text-slate-950 sm:text-5xl">
       Built for Indian Creators, Founders &amp; Competitive Gamers.
     </h1>
-    <p className="mt-5 text-base leading-relaxed text-slate-300">
+    <p className="mt-5 text-base leading-relaxed text-slate-600">
       RIVO brings together three worlds under one verified storefront: performance gaming equipment &amp; verified gaming IDs, ready-to-launch ₹2,000–₹3,000 demo websites &amp; digital tools, and full-service creative production including custom web development, UGC ads, faceless videos, and brand identity systems.
     </p>
 
     <div className="mt-10 grid gap-5 sm:grid-cols-3">
-      <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-6">
-        <Zap className="h-6 w-6 text-sky-400" />
-        <h2 className="mt-3 font-display text-lg font-bold text-white">Transparent INR Pricing</h2>
-        <p className="mt-2 text-sm text-slate-400">
+      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6">
+        <Zap className="h-6 w-6 text-sky-600" />
+        <h2 className="mt-3 font-display text-lg font-bold text-slate-950">Transparent INR Pricing</h2>
+        <p className="mt-2 text-sm text-slate-600">
           Clear upfront Indian Rupee pricing across hardware, digital plugins, creative services, and demo websites — no surprise agency markups.
         </p>
       </div>
-      <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-6">
-        <ShieldCheck className="h-6 w-6 text-sky-400" />
-        <h2 className="mt-3 font-display text-lg font-bold text-white">Verified Payments</h2>
-        <p className="mt-2 text-sm text-slate-400">
+      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6">
+        <ShieldCheck className="h-6 w-6 text-sky-600" />
+        <h2 className="mt-3 font-display text-lg font-bold text-slate-950">Verified Payments</h2>
+        <p className="mt-2 text-sm text-slate-600">
           Every manual UPI and bank transfer UTR is audited by our team before fulfillment, with full tracking inside your customer account.
         </p>
       </div>
-      <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-6">
-        <Sparkles className="h-6 w-6 text-sky-400" />
-        <h2 className="mt-3 font-display text-lg font-bold text-white">Direct Human Support</h2>
-        <p className="mt-2 text-sm text-slate-400">
+      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6">
+        <Sparkles className="h-6 w-6 text-sky-600" />
+        <h2 className="mt-3 font-display text-lg font-bold text-slate-950">Direct Human Support</h2>
+        <p className="mt-2 text-sm text-slate-600">
           Reach our support desk directly on WhatsApp ({settings.whatsappNumber}) or open a tracked ticket anytime at /support.
         </p>
       </div>
@@ -60,14 +60,14 @@ export const AboutPage: React.FC<{
       <button
         type="button"
         onClick={() => onNavigate('/products')}
-        className="rounded-lg bg-sky-500 px-6 py-3 text-sm font-bold text-slate-950 hover:bg-sky-400"
+        className="rounded-lg bg-slate-950 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-sky-600"
       >
         Explore Catalog
       </button>
       <button
         type="button"
         onClick={() => onNavigate('/website-development')}
-        className="rounded-lg border border-slate-700 px-6 py-3 text-sm font-bold text-white hover:border-sky-400"
+        className="rounded-lg border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-900 transition-colors hover:border-sky-600 hover:text-sky-700"
       >
         Website Development &amp; Demos
       </button>
@@ -122,11 +122,11 @@ export const ContactPage: React.FC<{ settings: StoreSettings }> = ({ settings })
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="grid gap-8 lg:grid-cols-12">
         <div className="lg:col-span-5">
-          <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">Contact RIVO</p>
-          <h1 className="mt-2 font-display text-3xl font-extrabold text-white sm:text-4xl">
+          <p className="text-xs font-bold tracking-[0.2em] text-sky-600 uppercase">Contact RIVO</p>
+          <h1 className="mt-2 font-display text-3xl font-extrabold text-slate-950 sm:text-4xl">
             Let&apos;s build or upgrade your setup.
           </h1>
-          <p className="mt-3 text-sm leading-relaxed text-slate-400">
+          <p className="mt-3 text-sm leading-relaxed text-slate-600">
             Have a custom website requirement, bulk gaming gear inquiry, or creative brief? Send us a message or chat directly on WhatsApp.
           </p>
 
@@ -135,70 +135,70 @@ export const ContactPage: React.FC<{ settings: StoreSettings }> = ({ settings })
               href={waHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 transition-colors hover:bg-emerald-500/15"
+              className="flex items-center gap-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 transition-colors hover:bg-emerald-100/80"
             >
-              <MessageCircle className="h-6 w-6 shrink-0 text-emerald-400" />
+              <MessageCircle className="h-6 w-6 shrink-0 text-emerald-600" />
               <div>
-                <p className="font-display text-sm font-bold text-white">WhatsApp Support</p>
-                <p className="text-xs text-emerald-300">{settings.whatsappNumber} · Instant Chat</p>
+                <p className="font-display text-sm font-bold text-emerald-950">WhatsApp Support</p>
+                <p className="text-xs text-emerald-700">{settings.whatsappNumber} · Instant Chat</p>
               </div>
             </a>
 
-            <div className="flex items-center gap-4 rounded-xl border border-slate-800 bg-[#0E172A] p-4">
-              <Mail className="h-5 w-5 shrink-0 text-sky-400" />
+            <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <Mail className="h-5 w-5 shrink-0 text-sky-600" />
               <div>
-                <p className="font-display text-sm font-bold text-white">Email Desk</p>
-                <p className="text-xs text-slate-400">{settings.supportEmail}</p>
+                <p className="font-display text-sm font-bold text-slate-950">Email Desk</p>
+                <p className="text-xs text-slate-600">{settings.supportEmail}</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-4 rounded-xl border border-slate-800 bg-[#0E172A] p-4">
-              <Clock className="h-5 w-5 shrink-0 text-sky-400" />
+            <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <Clock className="h-5 w-5 shrink-0 text-sky-600" />
               <div>
-                <p className="font-display text-sm font-bold text-white">Business Hours</p>
-                <p className="text-xs text-slate-400">{settings.businessHours}</p>
+                <p className="font-display text-sm font-bold text-slate-950">Business Hours</p>
+                <p className="text-xs text-slate-600">{settings.businessHours}</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-4 rounded-xl border border-slate-800 bg-[#0E172A] p-4">
-              <MapPin className="h-5 w-5 shrink-0 text-sky-400" />
+            <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <MapPin className="h-5 w-5 shrink-0 text-sky-600" />
               <div>
-                <p className="font-display text-sm font-bold text-white">Fulfillment</p>
-                <p className="text-xs text-slate-400">{settings.businessAddress}</p>
+                <p className="font-display text-sm font-bold text-slate-950">Fulfillment</p>
+                <p className="text-xs text-slate-600">{settings.businessAddress}</p>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-6 sm:p-8 lg:col-span-7">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 sm:p-8 lg:col-span-7">
           {submitted ? (
             <div className="py-12 text-center">
-              <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-400" />
-              <h2 className="mt-4 font-display text-2xl font-bold text-white">Inquiry Received</h2>
-              <p className="mt-2 text-sm text-slate-400">
+              <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" />
+              <h2 className="mt-4 font-display text-2xl font-bold text-slate-950">Inquiry Received</h2>
+              <p className="mt-2 text-sm text-slate-600">
                 Thank you! Our team has received your message and will reply shortly.
               </p>
               <button
                 type="button"
                 onClick={() => setSubmitted(false)}
-                className="mt-6 rounded-lg bg-sky-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                className="mt-6 rounded-lg bg-slate-950 px-5 py-2.5 text-xs font-bold text-white hover:bg-sky-600"
               >
                 Send Another Inquiry
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              <h2 className="font-display text-xl font-bold text-white">Send an Inquiry</h2>
+              <h2 className="font-display text-xl font-bold text-slate-950">Send an Inquiry</h2>
 
               {error && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+                <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                   {error}
                 </div>
               )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                     Your Name *
                   </label>
                   <input
@@ -206,25 +206,25 @@ export const ContactPage: React.FC<{ settings: StoreSettings }> = ({ settings })
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Full name"
-                    className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                    className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                     Brand / Channel Name
                   </label>
                   <input
                     value={business}
                     onChange={(e) => setBusiness(e.target.value)}
                     placeholder="Optional"
-                    className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                    className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                     Email or WhatsApp Number *
                   </label>
                   <input
@@ -232,17 +232,17 @@ export const ContactPage: React.FC<{ settings: StoreSettings }> = ({ settings })
                     value={contact}
                     onChange={(e) => setContact(e.target.value)}
                     placeholder="you@domain.com or +91..."
-                    className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                    className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                     Topic / Service
                   </label>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="h-11 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                    className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-sky-600 focus:outline-none"
                   >
                     <option>Website Development</option>
                     <option>Demo Websites (₹2,000–₹3,000)</option>
@@ -256,7 +256,7 @@ export const ContactPage: React.FC<{ settings: StoreSettings }> = ({ settings })
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                   Message *
                 </label>
                 <textarea
@@ -265,14 +265,14 @@ export const ContactPage: React.FC<{ settings: StoreSettings }> = ({ settings })
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Share your requirements, budget, or order ID..."
-                  className="w-full rounded-lg border border-slate-700 bg-[#070D19] p-3.5 text-sm text-white focus:border-sky-400 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 bg-white p-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-sky-500 px-6 text-sm font-bold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-60"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 px-6 text-sm font-bold text-white transition-colors hover:bg-sky-600 disabled:opacity-60"
               >
                 <Send className="h-4 w-4" />
                 {submitting ? 'Sending...' : 'Send Message to RIVO'}
@@ -301,8 +301,8 @@ export const FaqPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNa
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-      <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">Help &amp; Answers</p>
-      <h1 className="mt-2 font-display text-3xl font-extrabold text-white sm:text-4xl">
+      <p className="text-xs font-bold tracking-[0.2em] text-sky-600 uppercase">Help &amp; Answers</p>
+      <h1 className="mt-2 font-display text-3xl font-extrabold text-slate-950 sm:text-4xl">
         Frequently Asked Questions
       </h1>
 
@@ -313,7 +313,7 @@ export const FaqPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNa
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search orders, UPI payments, demo websites, shipping..."
-          className="h-12 w-full rounded-xl border border-slate-700 bg-[#0E172A] pl-11 pr-4 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+          className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
         />
       </div>
 
@@ -323,27 +323,27 @@ export const FaqPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNa
           return (
             <div
               key={idx}
-              className="overflow-hidden rounded-xl border border-slate-800 bg-[#0E172A]"
+              className="overflow-hidden rounded-xl border border-slate-200 bg-white"
             >
               <button
                 type="button"
                 onClick={() => setOpenIdx(isOpen ? null : idx)}
-                className="flex w-full items-center justify-between gap-4 p-5 text-left"
+                className="flex w-full items-center justify-between gap-4 p-5 text-left hover:bg-slate-50"
               >
                 <div>
-                  <span className="text-[11px] font-bold tracking-wider text-sky-400 uppercase">
+                  <span className="text-[11px] font-bold tracking-wider text-sky-600 uppercase">
                     {item.category}
                   </span>
-                  <p className="mt-0.5 font-display text-base font-bold text-white">{item.q}</p>
+                  <p className="mt-0.5 font-display text-base font-bold text-slate-950">{item.q}</p>
                 </div>
                 <ChevronDown
                   className={`h-5 w-5 shrink-0 text-slate-400 transition-transform ${
-                    isOpen ? 'rotate-180 text-sky-400' : ''
+                    isOpen ? 'rotate-180 text-sky-600' : ''
                   }`}
                 />
               </button>
               {isOpen && (
-                <div className="border-t border-slate-800/80 px-5 py-4 text-sm leading-relaxed text-slate-300">
+                <div className="border-t border-slate-200 bg-slate-50/70 px-5 py-4 text-sm leading-relaxed text-slate-600">
                   {item.a}
                 </div>
               )}
@@ -352,15 +352,15 @@ export const FaqPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNa
         })}
       </div>
 
-      <div className="mt-10 rounded-2xl border border-slate-800 bg-[#0E172A] p-6 text-center">
-        <p className="font-display text-lg font-bold text-white">Still need assistance?</p>
-        <p className="mt-1 text-sm text-slate-400">
+      <div className="mt-10 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center">
+        <p className="font-display text-lg font-bold text-slate-950">Still need assistance?</p>
+        <p className="mt-1 text-sm text-slate-600">
           Open a tracked support ticket or chat directly with our team on WhatsApp.
         </p>
         <button
           type="button"
           onClick={() => onNavigate('/support')}
-          className="mt-4 rounded-lg bg-sky-500 px-5 py-2.5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+          className="mt-4 rounded-lg bg-slate-950 px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-sky-600"
         >
           Go to Customer Support Center
         </button>
@@ -460,20 +460,20 @@ export const PolicyPage: React.FC<{ type: PolicyType; settings: StoreSettings }>
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-      <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">RIVO Legal</p>
-      <h1 className="mt-2 font-display text-3xl font-extrabold text-white sm:text-4xl">
+      <p className="text-xs font-bold tracking-[0.2em] text-sky-600 uppercase">RIVO Legal</p>
+      <h1 className="mt-2 font-display text-3xl font-extrabold text-slate-950 sm:text-4xl">
         {page.title}
       </h1>
-      <p className="mt-2 text-sm text-slate-400">{page.subtitle}</p>
+      <p className="mt-2 text-sm text-slate-600">{page.subtitle}</p>
 
       <div className="mt-8 space-y-5">
         {page.sections.map((sec, i) => (
           <section
             key={i}
-            className="rounded-2xl border border-slate-800 bg-[#0E172A] p-6"
+            className="rounded-2xl border border-slate-200 bg-slate-50 p-6"
           >
-            <h2 className="font-display text-lg font-bold text-white">{sec.heading}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-300">{sec.body}</p>
+            <h2 className="font-display text-lg font-bold text-slate-950">{sec.heading}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">{sec.body}</p>
           </section>
         ))}
       </div>

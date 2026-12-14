@@ -38,6 +38,7 @@ import {
   DEFAULT_CATALOG,
   DEFAULT_CATEGORIES,
   DEFAULT_DEMO_WEBSITES,
+  DEFAULT_PLANS,
   DEFAULT_REVIEWS,
   DEFAULT_SERVICES,
 } from '../data/defaultCatalog';
@@ -50,6 +51,7 @@ import {
   DemoWebsiteItem,
   InquiryStatus,
   ItemType,
+  MediaAsset,
   OrderItemPayload,
   OrderPaymentType,
   OrderStatus,
@@ -57,6 +59,7 @@ import {
   PaymentMethodType,
   PaymentStatus,
   PaymentTransaction,
+  PlanTier,
   ProductSpec,
   ProductVariant,
   ProjectBrief,
@@ -64,6 +67,7 @@ import {
   ReviewItem,
   RivoCategoryItem,
   RivoOrder,
+  RivoPlan,
   RivoProduct,
   RivoService,
   ShippingAddress,
@@ -281,9 +285,7 @@ function subscribeWithLocalFallback<T>(
       reportFirebaseStatus('online');
       const mapped = snap.docs.map((d) => mapper(d.id, d.data() as Record<string, unknown>));
       const sorted = sorter ? sorter(mapped) : mapped;
-      if (sorted.length > 0) {
-        writeLocalCollection(collectionName, sorted);
-      }
+      writeLocalCollection(collectionName, sorted);
       onData(sorted);
     },
     (error) => {
@@ -718,6 +720,7 @@ function mapCategoryDoc(id: string, d: Record<string, unknown>): RivoCategoryIte
     tagline: String(d.tagline ?? ''),
     description: String(d.description ?? ''),
     imageUrl: String(d.imageUrl ?? ''),
+    icon: String(d.icon ?? ''),
     highlights: Array.isArray(d.highlights) ? d.highlights.map(String) : [],
     active: Boolean(d.active),
     sortOrder: Number(d.sortOrder ?? 99),
@@ -731,14 +734,17 @@ export async function fetchActiveCategories(): Promise<RivoCategoryItem[]> {
       .sort((a, b) => a.sortOrder - b.sortOrder);
   }
   try {
-    const q = query(collection(db, 'categories'), where('active', '==', true), limit(60));
+    const q = query(collection(db, 'categories'), where('active', '==', true), limit(100));
     const snap = await getDocs(q);
     const items = snap.docs
       .map((d) => mapCategoryDoc(d.id, d.data()))
       .sort((a, b) => a.sortOrder - b.sortOrder);
     if (items.length > 0) {
-      writeLocalCollection('categories', items);
       return items;
+    }
+    const meta = await getDoc(doc(db, 'settings', 'catalogMeta')).catch(() => null);
+    if (meta?.exists() && meta.data()?.initialized === true) {
+      return [];
     }
     return readLocalCollection<RivoCategoryItem>('categories')
       .filter((c) => c.active)
@@ -757,7 +763,7 @@ export function subscribeAdminCategories(
   onData: (cats: RivoCategoryItem[]) => void,
   onError: (err: Error) => void
 ): () => void {
-  const q = query(collection(db, 'categories'), limit(80));
+  const q = query(collection(db, 'categories'), limit(120));
   return subscribeWithLocalFallback<RivoCategoryItem>(
     'categories',
     q,
@@ -772,33 +778,41 @@ export async function saveAdminCategory(
   input: Omit<RivoCategoryItem, 'id'> & { id?: string },
   isExisting: boolean
 ): Promise<string> {
-  const slug = slugify(input.slug || input.name);
+  const slug = slugify(input.slug || input.name) || `category-${Date.now().toString(36)}`;
   const id = sanitizeId(input.id || `cat-${slug}`);
   const localItem: RivoCategoryItem = {
     id,
     name: clampString(input.name, 80),
     slug: clampString(slug, 80),
     group: input.group,
-    tagline: clampString(input.tagline, 120),
-    description: clampString(input.description, 500),
+    tagline: clampString(input.tagline, 160),
+    description: clampString(input.description, 800),
     imageUrl: clampString(input.imageUrl, 250000),
+    icon: clampString(input.icon || '', 40),
     highlights: (input.highlights || []).map((h) => clampString(h, 140)).filter(Boolean).slice(0, 6),
     active: Boolean(input.active),
-    sortOrder: Number(input.sortOrder || 50),
+    sortOrder: Number.isFinite(Number(input.sortOrder)) ? Number(input.sortOrder) : 50,
   };
 
   upsertLocalItem('categories', localItem);
 
   const payload = {
-    ...localItem,
+    name: localItem.name,
+    slug: localItem.slug,
+    group: localItem.group,
+    tagline: localItem.tagline,
+    description: localItem.description,
+    imageUrl: localItem.imageUrl,
+    icon: localItem.icon || '',
+    highlights: localItem.highlights,
+    active: localItem.active,
+    sortOrder: localItem.sortOrder,
     updatedAt: serverTimestamp(),
+    ...(isExisting ? {} : { createdAt: serverTimestamp() }),
   };
+
   await tryFirestoreWrite(async () => {
-    if (isExisting) {
-      await updateDoc(doc(db, 'categories', id), payload);
-    } else {
-      await setDoc(doc(db, 'categories', id), { ...payload, createdAt: serverTimestamp() });
-    }
+    await setDoc(doc(db, 'categories', id), payload, { merge: true });
   }, `categories/${id}`);
 
   await logAdminAction(
@@ -810,20 +824,91 @@ export async function saveAdminCategory(
   return id;
 }
 
-export async function toggleAdminCategoryActive(id: string, active: boolean): Promise<void> {
-  const existing = readLocalCollection<RivoCategoryItem>('categories').find((c) => c.id === id);
-  if (existing) {
-    upsertLocalItem('categories', { ...existing, active });
-  }
+export async function toggleAdminCategoryActive(
+  id: string,
+  active: boolean,
+  fallbackCategory?: RivoCategoryItem
+): Promise<void> {
+  const existing =
+    fallbackCategory ||
+    readLocalCollection<RivoCategoryItem>('categories').find((c) => c.id === id) ||
+    DEFAULT_CATEGORIES.find((c) => c.id === id);
+
+  const updated: RivoCategoryItem = existing
+    ? { ...existing, active }
+    : {
+        id,
+        name: id,
+        slug: slugify(id),
+        group: 'digital',
+        tagline: '',
+        description: '',
+        imageUrl: '',
+        icon: '',
+        highlights: [],
+        active,
+        sortOrder: 50,
+      };
+
+  upsertLocalItem('categories', updated);
+
   await tryFirestoreWrite(async () => {
-    await updateDoc(doc(db, 'categories', id), { active, updatedAt: serverTimestamp() });
+    await setDoc(
+      doc(db, 'categories', id),
+      {
+        name: updated.name,
+        slug: updated.slug,
+        group: updated.group,
+        tagline: updated.tagline,
+        description: updated.description,
+        imageUrl: updated.imageUrl,
+        icon: updated.icon || '',
+        highlights: updated.highlights,
+        active: updated.active,
+        sortOrder: updated.sortOrder,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
   }, `categories/${id}`);
+
   await logAdminAction(
     'Toggle Category Availability',
     'categories',
     id,
     active ? 'Live / Available' : 'Hidden / Unavailable'
   );
+}
+
+export async function reorderAdminCategory(
+  category: RivoCategoryItem,
+  newSortOrder: number
+): Promise<void> {
+  const cleanOrder = Math.max(0, Math.min(9999, Math.round(newSortOrder)));
+  const updated: RivoCategoryItem = { ...category, sortOrder: cleanOrder };
+  upsertLocalItem('categories', updated);
+
+  await tryFirestoreWrite(async () => {
+    await setDoc(
+      doc(db, 'categories', category.id),
+      {
+        name: updated.name,
+        slug: updated.slug,
+        group: updated.group,
+        tagline: updated.tagline,
+        description: updated.description,
+        imageUrl: updated.imageUrl,
+        icon: updated.icon || '',
+        highlights: updated.highlights,
+        active: updated.active,
+        sortOrder: cleanOrder,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  }, `categories/${category.id}`);
+
+  await logAdminAction('Reorder Category', 'categories', category.id, `Order -> ${cleanOrder}`);
 }
 
 export async function deleteAdminCategory(id: string): Promise<void> {
@@ -839,19 +924,24 @@ export async function seedStarterCategories(): Promise<void> {
   await tryFirestoreWrite(async () => {
     const batch = writeBatch(db);
     for (const c of DEFAULT_CATEGORIES) {
-      batch.set(doc(db, 'categories', sanitizeId(c.id)), {
-        name: c.name,
-        slug: c.slug,
-        group: c.group,
-        tagline: c.tagline,
-        description: c.description,
-        imageUrl: c.imageUrl,
-        highlights: c.highlights,
-        active: c.active,
-        sortOrder: c.sortOrder,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      batch.set(
+        doc(db, 'categories', sanitizeId(c.id)),
+        {
+          name: c.name,
+          slug: c.slug,
+          group: c.group,
+          tagline: c.tagline,
+          description: c.description,
+          imageUrl: c.imageUrl,
+          icon: c.icon || '',
+          highlights: c.highlights,
+          active: c.active,
+          sortOrder: c.sortOrder,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
     }
     await batch.commit();
   }, 'categories/seed');
@@ -898,6 +988,7 @@ function mapProductDoc(id: string, d: Record<string, unknown>): RivoProduct {
     imageUrl: String(d.imageUrl ?? galleryImages[0] ?? ''),
     galleryImages,
     visualKey: String(d.visualKey ?? ''),
+    productUrl: String(d.productUrl ?? ''),
     stockCount: typeof d.stockCount === 'number' ? d.stockCount : d.itemType === 'physical' ? 20 : -1,
     digitalDeliveryNote: String(d.digitalDeliveryNote ?? ''),
     rating: Number(d.rating ?? 4.8),
@@ -915,12 +1006,15 @@ export async function fetchActiveProducts(): Promise<RivoProduct[]> {
     return readLocalCollection<RivoProduct>('products').filter((p) => p.active);
   }
   try {
-    const q = query(collection(db, 'products'), where('active', '==', true), limit(120));
+    const q = query(collection(db, 'products'), where('active', '==', true), limit(150));
     const snapshot = await getDocs(q);
     const items = snapshot.docs.map((docSnap) => mapProductDoc(docSnap.id, docSnap.data()));
     if (items.length > 0) {
-      writeLocalCollection('products', items);
       return items;
+    }
+    const meta = await getDoc(doc(db, 'settings', 'catalogMeta')).catch(() => null);
+    if (meta?.exists() && meta.data()?.initialized === true) {
+      return [];
     }
     return readLocalCollection<RivoProduct>('products').filter((p) => p.active);
   } catch (error) {
@@ -935,7 +1029,7 @@ export function subscribeAdminProducts(
   onData: (products: RivoProduct[]) => void,
   onError: (err: Error) => void
 ): () => void {
-  const q = query(collection(db, 'products'), limit(150));
+  const q = query(collection(db, 'products'), limit(200));
   return subscribeWithLocalFallback<RivoProduct>('products', q, mapProductDoc, null, onData, onError);
 }
 
@@ -955,6 +1049,7 @@ export interface SaveProductInput {
   imageUrl: string;
   galleryImages: string[];
   visualKey: string;
+  productUrl?: string;
   stockCount: number;
   digitalDeliveryNote: string;
   featured: boolean;
@@ -1015,6 +1110,7 @@ export async function saveAdminProduct(input: SaveProductInput, isExisting: bool
     imageUrl: primaryImg,
     galleryImages: gallery,
     visualKey: clampString(input.visualKey, 40),
+    productUrl: clampString(input.productUrl || '', 500),
     stockCount:
       Number(input.stockCount) === 0
         ? 0
@@ -1048,25 +1144,18 @@ export async function saveAdminProduct(input: SaveProductInput, isExisting: bool
     imageUrl: localItem.imageUrl,
     galleryImages: localItem.galleryImages,
     visualKey: localItem.visualKey,
+    productUrl: localItem.productUrl || '',
     stockCount: localItem.stockCount,
     digitalDeliveryNote: localItem.digitalDeliveryNote,
     featured: localItem.featured,
     bestSeller: localItem.bestSeller,
     active: localItem.active,
     updatedAt: serverTimestamp(),
+    ...(isExisting ? {} : { rating: 4.9, reviewCount: 0, createdAt: serverTimestamp() }),
   };
 
   await tryFirestoreWrite(async () => {
-    if (isExisting) {
-      await updateDoc(doc(db, 'products', id), payload);
-    } else {
-      await setDoc(doc(db, 'products', id), {
-        ...payload,
-        rating: 4.9,
-        reviewCount: 0,
-        createdAt: serverTimestamp(),
-      });
-    }
+    await setDoc(doc(db, 'products', id), payload, { merge: true });
   }, `products/${id}`);
 
   await logAdminAction(
@@ -1078,13 +1167,56 @@ export async function saveAdminProduct(input: SaveProductInput, isExisting: bool
   return id;
 }
 
-export async function toggleAdminProductActive(productId: string, active: boolean): Promise<void> {
-  const existing = readLocalCollection<RivoProduct>('products').find((p) => p.id === productId);
-  if (existing) {
-    upsertLocalItem('products', { ...existing, active, updatedAtMs: Date.now() });
+export async function toggleAdminProductActive(
+  productId: string,
+  active: boolean,
+  fallbackProduct?: RivoProduct
+): Promise<void> {
+  const existing =
+    fallbackProduct ||
+    readLocalCollection<RivoProduct>('products').find((p) => p.id === productId) ||
+    DEFAULT_CATALOG.find((p) => p.id === productId);
+
+  const updated: RivoProduct | null = existing
+    ? { ...existing, active, updatedAtMs: Date.now() }
+    : null;
+
+  if (updated) {
+    upsertLocalItem('products', updated);
   }
+
   await tryFirestoreWrite(async () => {
-    await updateDoc(doc(db, 'products', productId), { active, updatedAt: serverTimestamp() });
+    if (updated) {
+      await setDoc(
+        doc(db, 'products', productId),
+        {
+          title: updated.title,
+          category: updated.category,
+          categorySlug: updated.categorySlug,
+          itemType: updated.itemType,
+          regularPriceInr: updated.regularPriceInr,
+          priceInr: updated.priceInr,
+          deliveryEstimate: updated.deliveryEstimate,
+          summary: updated.summary,
+          deliverables: updated.deliverables,
+          specifications: updated.specifications,
+          variants: updated.variants,
+          imageUrl: updated.imageUrl,
+          galleryImages: updated.galleryImages,
+          visualKey: updated.visualKey || '',
+          productUrl: updated.productUrl || '',
+          stockCount: updated.stockCount,
+          digitalDeliveryNote: updated.digitalDeliveryNote || '',
+          featured: updated.featured,
+          bestSeller: updated.bestSeller,
+          active,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } else {
+      await updateDoc(doc(db, 'products', productId), { active, updatedAt: serverTimestamp() });
+    }
   }, `products/${productId}`);
   await logAdminAction('Toggle Product Status', 'products', productId, `Active: ${active}`);
 }
@@ -1098,9 +1230,13 @@ export async function quickUpdateProductControls(
     active?: boolean;
     featured?: boolean;
     bestSeller?: boolean;
-  }
+  },
+  fallbackProduct?: RivoProduct
 ): Promise<void> {
-  const existing = readLocalCollection<RivoProduct>('products').find((p) => p.id === productId);
+  const existing =
+    fallbackProduct ||
+    readLocalCollection<RivoProduct>('products').find((p) => p.id === productId) ||
+    DEFAULT_CATALOG.find((p) => p.id === productId);
   const updates: Record<string, unknown> = {};
 
   if (typeof patch.priceInr === 'number') {
@@ -1125,19 +1261,53 @@ export async function quickUpdateProductControls(
   if (typeof patch.featured === 'boolean') updates.featured = patch.featured;
   if (typeof patch.bestSeller === 'boolean') updates.bestSeller = patch.bestSeller;
 
-  if (existing) {
-    upsertLocalItem('products', {
-      ...existing,
-      ...(updates as Partial<RivoProduct>),
-      updatedAtMs: Date.now(),
-    });
+  const merged: RivoProduct | null = existing
+    ? {
+        ...existing,
+        ...(updates as Partial<RivoProduct>),
+        updatedAtMs: Date.now(),
+      }
+    : null;
+
+  if (merged) {
+    upsertLocalItem('products', merged);
   }
 
   await tryFirestoreWrite(async () => {
-    await updateDoc(doc(db, 'products', productId), {
-      ...updates,
-      updatedAt: serverTimestamp(),
-    });
+    if (merged) {
+      await setDoc(
+        doc(db, 'products', productId),
+        {
+          title: merged.title,
+          category: merged.category,
+          categorySlug: merged.categorySlug,
+          itemType: merged.itemType,
+          regularPriceInr: merged.regularPriceInr,
+          priceInr: merged.priceInr,
+          deliveryEstimate: merged.deliveryEstimate,
+          summary: merged.summary,
+          deliverables: merged.deliverables,
+          specifications: merged.specifications,
+          variants: merged.variants,
+          imageUrl: merged.imageUrl,
+          galleryImages: merged.galleryImages,
+          visualKey: merged.visualKey || '',
+          productUrl: merged.productUrl || '',
+          stockCount: merged.stockCount,
+          digitalDeliveryNote: merged.digitalDeliveryNote || '',
+          featured: merged.featured,
+          bestSeller: merged.bestSeller,
+          active: merged.active,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } else {
+      await updateDoc(doc(db, 'products', productId), {
+        ...updates,
+        updatedAt: serverTimestamp(),
+      });
+    }
   }, `products/${productId}`);
 
   await logAdminAction(
@@ -1163,35 +1333,513 @@ export async function seedStarterCatalog(): Promise<void> {
   await tryFirestoreWrite(async () => {
     const batch = writeBatch(db);
     for (const item of DEFAULT_CATALOG) {
-      batch.set(doc(db, 'products', sanitizeId(item.id)), {
-        title: item.title,
-        category: item.category,
-        categorySlug: item.categorySlug,
-        itemType: item.itemType,
-        regularPriceInr: item.regularPriceInr,
-        priceInr: item.priceInr,
-        deliveryEstimate: item.deliveryEstimate,
-        summary: item.summary,
-        deliverables: item.deliverables,
-        specifications: item.specifications,
-        variants: item.variants,
-        imageUrl: item.imageUrl,
-        galleryImages: item.galleryImages,
-        visualKey: item.visualKey,
-        stockCount: item.stockCount,
-        digitalDeliveryNote: item.digitalDeliveryNote,
-        rating: item.rating,
-        reviewCount: item.reviewCount,
-        featured: item.featured,
-        bestSeller: item.bestSeller,
-        active: item.active,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      batch.set(
+        doc(db, 'products', sanitizeId(item.id)),
+        {
+          title: item.title,
+          category: item.category,
+          categorySlug: item.categorySlug,
+          itemType: item.itemType,
+          regularPriceInr: item.regularPriceInr,
+          priceInr: item.priceInr,
+          deliveryEstimate: item.deliveryEstimate,
+          summary: item.summary,
+          deliverables: item.deliverables,
+          specifications: item.specifications,
+          variants: item.variants,
+          imageUrl: item.imageUrl,
+          galleryImages: item.galleryImages,
+          visualKey: item.visualKey,
+          productUrl: item.productUrl || '',
+          stockCount: item.stockCount,
+          digitalDeliveryNote: item.digitalDeliveryNote,
+          rating: item.rating,
+          reviewCount: item.reviewCount,
+          featured: item.featured,
+          bestSeller: item.bestSeller,
+          active: item.active,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
     }
     await batch.commit();
   }, 'products/seed');
   await logAdminAction('Seed Products', 'products', 'all', `Seeded ${DEFAULT_CATALOG.length} products`);
+}
+
+// ------------------------------------------------------------------
+// Plans (Independent Per-Category Pricing & Subscription Plans)
+// ------------------------------------------------------------------
+export interface SavePlanInput {
+  id?: string;
+  categorySlug: string;
+  categoryName: string;
+  name: string;
+  tier: PlanTier;
+  regularPriceInr: number;
+  priceInr: number;
+  billingCycle: string;
+  description: string;
+  features: string[];
+  popular: boolean;
+  active: boolean;
+  sortOrder: number;
+}
+
+function normalizePlanTier(raw: unknown): PlanTier {
+  if (raw === 'Basic' || raw === 'Standard' || raw === 'Premium' || raw === 'Custom') {
+    return raw;
+  }
+  return 'Standard';
+}
+
+function mapPlanDoc(id: string, d: Record<string, unknown>): RivoPlan {
+  const priceInr = Math.max(1, Number(d.priceInr ?? 999));
+  const regularPriceInr = Math.max(priceInr, Number(d.regularPriceInr ?? priceInr));
+  const catSlug = String(d.categorySlug ?? 'faceless-videos');
+  return {
+    id,
+    categoryId: String(d.categoryId ?? catSlug),
+    categorySlug: catSlug,
+    categoryName: String(d.categoryName ?? ''),
+    name: String(d.name ?? ''),
+    tier: normalizePlanTier(d.tier),
+    regularPriceInr,
+    priceInr,
+    billingCycle: String(d.billingCycle ?? 'One-Time'),
+    description: String(d.description ?? ''),
+    features: Array.isArray(d.features) ? d.features.map(String).filter(Boolean) : [],
+    popular: Boolean(d.popular),
+    active: Boolean(d.active),
+    sortOrder: Number(d.sortOrder ?? 10),
+    createdAtMs: toTimestampMs(d.createdAt),
+    updatedAtMs: toTimestampMs(d.updatedAt),
+  };
+}
+
+export async function fetchActivePlans(): Promise<RivoPlan[]> {
+  if (shouldUseLocalOnly()) {
+    return readLocalCollection<RivoPlan>('plans')
+      .filter((p) => p.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+  try {
+    const q = query(collection(db, 'plans'), where('active', '==', true), limit(200));
+    const snap = await getDocs(q);
+    const items = snap.docs
+      .map((d) => mapPlanDoc(d.id, d.data()))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    if (items.length > 0) {
+      return items;
+    }
+    const meta = await getDoc(doc(db, 'settings', 'catalogMeta')).catch(() => null);
+    if (meta?.exists() && meta.data()?.initialized === true) {
+      return [];
+    }
+    return readLocalCollection<RivoPlan>('plans')
+      .filter((p) => p.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  } catch (error) {
+    if (isOfflineOrTransientError(error)) {
+      reportFirebaseStatus('offline');
+    }
+    return readLocalCollection<RivoPlan>('plans')
+      .filter((p) => p.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+}
+
+export function subscribeAdminPlans(
+  onData: (plans: RivoPlan[]) => void,
+  onError: (err: Error) => void
+): () => void {
+  const q = query(collection(db, 'plans'), limit(250));
+  return subscribeWithLocalFallback<RivoPlan>(
+    'plans',
+    q,
+    mapPlanDoc,
+    (items) => items.sort((a, b) => a.sortOrder - b.sortOrder),
+    onData,
+    onError
+  );
+}
+
+export async function saveAdminPlan(input: SavePlanInput, isExisting: boolean): Promise<string> {
+  const cleanCatSlug = clampString(slugify(input.categorySlug || input.categoryName || 'general'), 80);
+  const id = sanitizeId(input.id || `plan-${cleanCatSlug}-${input.name}-${Date.now().toString(36)}`);
+  const sellingPrice = Math.max(1, Math.min(5000000, Math.round(Number(input.priceInr) || 1)));
+  const regularPrice = Math.max(
+    sellingPrice,
+    Math.min(6000000, Math.round(Number(input.regularPriceInr) || sellingPrice))
+  );
+  const cleanFeatures = (input.features || [])
+    .map((f) => clampString(f, 160))
+    .filter(Boolean)
+    .slice(0, 25);
+
+  const now = Date.now();
+  const existingLocal = readLocalCollection<RivoPlan>('plans').find((p) => p.id === id);
+  const localItem: RivoPlan = {
+    id,
+    categoryId: cleanCatSlug,
+    categorySlug: cleanCatSlug,
+    categoryName: clampString(input.categoryName || cleanCatSlug, 80),
+    name: clampString(input.name, 120),
+    tier: normalizePlanTier(input.tier),
+    regularPriceInr: regularPrice,
+    priceInr: sellingPrice,
+    billingCycle: clampString(input.billingCycle || 'One-Time', 60),
+    description: clampString(input.description, 800),
+    features: cleanFeatures,
+    popular: Boolean(input.popular),
+    active: Boolean(input.active),
+    sortOrder: Number.isFinite(Number(input.sortOrder)) ? Number(input.sortOrder) : 10,
+    createdAtMs: existingLocal?.createdAtMs ?? now,
+    updatedAtMs: now,
+  };
+
+  upsertLocalItem('plans', localItem);
+
+  const payload = {
+    categorySlug: localItem.categorySlug,
+    categoryName: localItem.categoryName,
+    name: localItem.name,
+    tier: localItem.tier,
+    regularPriceInr: localItem.regularPriceInr,
+    priceInr: localItem.priceInr,
+    billingCycle: localItem.billingCycle,
+    description: localItem.description,
+    features: localItem.features,
+    popular: localItem.popular,
+    active: localItem.active,
+    sortOrder: localItem.sortOrder,
+    updatedAt: serverTimestamp(),
+    ...(isExisting ? {} : { createdAt: serverTimestamp() }),
+  };
+
+  await tryFirestoreWrite(async () => {
+    await setDoc(doc(db, 'plans', id), payload, { merge: true });
+  }, `plans/${id}`);
+
+  await logAdminAction(
+    isExisting ? 'Update Plan' : 'Create Plan',
+    'plans',
+    id,
+    `${localItem.categoryName} · ${localItem.name} (${localItem.tier}) · ₹${localItem.priceInr}`
+  );
+  return id;
+}
+
+export async function quickUpdatePlanControls(
+  planId: string,
+  patch: {
+    priceInr?: number;
+    regularPriceInr?: number;
+    active?: boolean;
+    popular?: boolean;
+    sortOrder?: number;
+  },
+  fallbackPlan?: RivoPlan
+): Promise<void> {
+  const existing =
+    fallbackPlan ||
+    readLocalCollection<RivoPlan>('plans').find((p) => p.id === planId) ||
+    DEFAULT_PLANS.find((p) => p.id === planId);
+  if (!existing) return;
+
+  const nextPrice =
+    typeof patch.priceInr === 'number'
+      ? Math.max(1, Math.min(5000000, Math.round(patch.priceInr)))
+      : existing.priceInr;
+  const nextRegular =
+    typeof patch.regularPriceInr === 'number'
+      ? Math.max(nextPrice, Math.min(6000000, Math.round(patch.regularPriceInr)))
+      : Math.max(nextPrice, existing.regularPriceInr);
+
+  const merged: RivoPlan = {
+    ...existing,
+    priceInr: nextPrice,
+    regularPriceInr: nextRegular,
+    active: typeof patch.active === 'boolean' ? patch.active : existing.active,
+    popular: typeof patch.popular === 'boolean' ? patch.popular : existing.popular,
+    sortOrder: typeof patch.sortOrder === 'number' ? Math.max(0, Math.round(patch.sortOrder)) : existing.sortOrder,
+    updatedAtMs: Date.now(),
+  };
+
+  upsertLocalItem('plans', merged);
+
+  await tryFirestoreWrite(async () => {
+    await setDoc(
+      doc(db, 'plans', planId),
+      {
+        categorySlug: merged.categorySlug,
+        categoryName: merged.categoryName,
+        name: merged.name,
+        tier: merged.tier,
+        regularPriceInr: merged.regularPriceInr,
+        priceInr: merged.priceInr,
+        billingCycle: merged.billingCycle,
+        description: merged.description,
+        features: merged.features,
+        popular: merged.popular,
+        active: merged.active,
+        sortOrder: merged.sortOrder,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  }, `plans/${planId}`);
+
+  await logAdminAction(
+    'Update Plan',
+    'plans',
+    planId,
+    `${merged.name} · ₹${merged.priceInr} · Active=${merged.active}`
+  );
+}
+
+export async function deleteAdminPlan(planId: string): Promise<void> {
+  removeLocalItem('plans', planId);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'plans', planId));
+  }, `plans/${planId}`);
+  await logAdminAction('Delete Plan', 'plans', planId, `Deleted plan ${planId}`);
+}
+
+export async function seedStarterPlans(): Promise<void> {
+  writeLocalCollection('plans', DEFAULT_PLANS);
+  await tryFirestoreWrite(async () => {
+    const batch = writeBatch(db);
+    for (const p of DEFAULT_PLANS) {
+      batch.set(
+        doc(db, 'plans', sanitizeId(p.id)),
+        {
+          categorySlug: p.categorySlug,
+          categoryName: p.categoryName,
+          name: p.name,
+          tier: p.tier,
+          regularPriceInr: p.regularPriceInr,
+          priceInr: p.priceInr,
+          billingCycle: p.billingCycle,
+          description: p.description,
+          features: p.features,
+          popular: p.popular,
+          active: p.active,
+          sortOrder: p.sortOrder,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+    await batch.commit();
+  }, 'plans/seed');
+  await logAdminAction('Seed Plans', 'plans', 'all', `Seeded ${DEFAULT_PLANS.length} starter plans`);
+}
+
+// ------------------------------------------------------------------
+// Media Assets (Admin Image Management Library)
+// ------------------------------------------------------------------
+function mapMediaAssetDoc(id: string, d: Record<string, unknown>): MediaAsset {
+  const folderRaw = String(d.folder ?? 'general');
+  const folder: MediaAsset['folder'] =
+    folderRaw === 'category' ||
+    folderRaw === 'product' ||
+    folderRaw === 'banner' ||
+    folderRaw === 'plan'
+      ? folderRaw
+      : 'general';
+  return {
+    id,
+    name: String(d.name ?? 'Image'),
+    url: String(d.url ?? ''),
+    folder,
+    altText: String(d.altText ?? ''),
+    createdAtMs: toTimestampMs(d.createdAt),
+  };
+}
+
+export function subscribeAdminMediaAssets(
+  onData: (assets: MediaAsset[]) => void,
+  onError: (err: Error) => void
+): () => void {
+  const q = query(collection(db, 'mediaAssets'), limit(120));
+  return subscribeWithLocalFallback<MediaAsset>(
+    'mediaAssets',
+    q,
+    mapMediaAssetDoc,
+    (items) => items.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0)),
+    onData,
+    onError
+  );
+}
+
+export async function saveAdminMediaAsset(input: {
+  id?: string;
+  name: string;
+  url: string;
+  folder: MediaAsset['folder'];
+  altText?: string;
+}): Promise<string> {
+  const id = sanitizeId(input.id || `img-${input.name}-${Date.now().toString(36)}`);
+  const localItem: MediaAsset = {
+    id,
+    name: clampString(input.name || 'Image Asset', 120),
+    url: clampString(input.url, 480000),
+    folder: input.folder,
+    altText: clampString(input.altText || '', 160),
+    createdAtMs: Date.now(),
+  };
+  upsertLocalItem('mediaAssets', localItem);
+
+  await tryFirestoreWrite(async () => {
+    await setDoc(
+      doc(db, 'mediaAssets', id),
+      {
+        name: localItem.name,
+        url: localItem.url,
+        folder: localItem.folder,
+        altText: localItem.altText,
+        createdAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  }, `mediaAssets/${id}`);
+
+  await logAdminAction('Save Image Asset', 'mediaAssets', id, `${localItem.name} (${localItem.folder})`);
+  return id;
+}
+
+export async function deleteAdminMediaAsset(id: string): Promise<void> {
+  removeLocalItem('mediaAssets', id);
+  await tryFirestoreWrite(async () => {
+    await deleteDoc(doc(db, 'mediaAssets', id));
+  }, `mediaAssets/${id}`);
+  await logAdminAction('Delete Image Asset', 'mediaAssets', id, `Deleted asset ${id}`);
+}
+
+// ------------------------------------------------------------------
+// One-time Guarded Starter Catalog Bootstrap (Admin-only)
+// Populates empty Firestore collections once so edits/deletes persist reliably
+// ------------------------------------------------------------------
+let bootstrapInFlight: Promise<void> | null = null;
+
+export async function ensureStarterCatalogBootstrapped(): Promise<void> {
+  if (shouldUseLocalOnly() || !auth.currentUser) return;
+  if (bootstrapInFlight) return bootstrapInFlight;
+
+  bootstrapInFlight = (async () => {
+    try {
+      const isAllowed = await verifyAdminAccess(auth.currentUser);
+      if (!isAllowed) return;
+
+      const metaRef = doc(db, 'settings', 'catalogMeta');
+      const metaSnap = await getDoc(metaRef);
+      if (metaSnap.exists() && metaSnap.data()?.initialized === true) {
+        return;
+      }
+
+      const [catsSnap, prodsSnap, plansSnap, srvsSnap, demosSnap, bannersSnap, paysSnap] =
+        await Promise.all([
+          getDocs(query(collection(db, 'categories'), limit(1))),
+          getDocs(query(collection(db, 'products'), limit(1))),
+          getDocs(query(collection(db, 'plans'), limit(1))),
+          getDocs(query(collection(db, 'services'), limit(1))),
+          getDocs(query(collection(db, 'demoWebsites'), limit(1))),
+          getDocs(query(collection(db, 'banners'), limit(1))),
+          getDocs(query(collection(db, 'paymentMethods'), limit(1))),
+        ]);
+
+      const tasks: Promise<void>[] = [];
+      if (catsSnap.empty) tasks.push(seedStarterCategories());
+      if (prodsSnap.empty) tasks.push(seedStarterCatalog());
+      if (plansSnap.empty) tasks.push(seedStarterPlans());
+      if (srvsSnap.empty) tasks.push(seedStarterServices());
+      if (demosSnap.empty) tasks.push(seedStarterDemoWebsites());
+
+      if (bannersSnap.empty) {
+        tasks.push(
+          (async () => {
+            const batch = writeBatch(db);
+            for (const b of DEFAULT_BANNERS) {
+              batch.set(
+                doc(db, 'banners', sanitizeId(b.id)),
+                {
+                  kicker: b.kicker,
+                  title: b.title,
+                  subtitle: b.subtitle,
+                  ctaLabel: b.ctaLabel,
+                  ctaPath: b.ctaPath,
+                  imageUrl: b.imageUrl,
+                  placement: b.placement,
+                  accent: b.accent,
+                  active: b.active,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                },
+                { merge: true }
+              );
+            }
+            await batch.commit();
+          })()
+        );
+      }
+
+      if (paysSnap.empty) {
+        tasks.push(
+          (async () => {
+            const batch = writeBatch(db);
+            for (const m of DEFAULT_PAYMENT_METHODS) {
+              batch.set(
+                doc(db, 'paymentMethods', sanitizeId(m.id)),
+                {
+                  name: m.name,
+                  type: m.type,
+                  upiId: m.upiId,
+                  accountName: m.accountName,
+                  accountNumber: m.accountNumber,
+                  ifscCode: m.ifscCode,
+                  bankName: m.bankName,
+                  paymentLink: m.paymentLink,
+                  qrImageUrl: m.qrImageUrl,
+                  instructions: m.instructions,
+                  enabled: m.enabled,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                },
+                { merge: true }
+              );
+            }
+            await batch.commit();
+          })()
+        );
+      }
+
+      if (tasks.length > 0) {
+        await Promise.allSettled(tasks);
+      }
+
+      await setDoc(
+        metaRef,
+        {
+          initialized: true,
+          bootstrappedBy: auth.currentUser?.email || SUPER_ADMIN_EMAIL,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch (err) {
+      console.warn('Starter catalog bootstrap skipped:', err);
+    }
+  })();
+
+  try {
+    await bootstrapInFlight;
+  } finally {
+    bootstrapInFlight = null;
+  }
 }
 
 // ------------------------------------------------------------------
@@ -1279,11 +1927,11 @@ export async function saveAdminService(
   };
 
   await tryFirestoreWrite(async () => {
-    if (isExisting) {
-      await updateDoc(doc(db, 'services', id), payload);
-    } else {
-      await setDoc(doc(db, 'services', id), { ...payload, createdAt: serverTimestamp() });
-    }
+    await setDoc(
+      doc(db, 'services', id),
+      { ...payload, ...(isExisting ? {} : { createdAt: serverTimestamp() }) },
+      { merge: true }
+    );
   }, `services/${id}`);
 
   await logAdminAction(
@@ -1296,12 +1944,33 @@ export async function saveAdminService(
 }
 
 export async function toggleAdminServiceActive(serviceId: string, active: boolean): Promise<void> {
-  const existing = readLocalCollection<RivoService>('services').find((s) => s.id === serviceId);
+  const existing =
+    readLocalCollection<RivoService>('services').find((s) => s.id === serviceId) ||
+    DEFAULT_SERVICES.find((s) => s.id === serviceId);
   if (existing) {
     upsertLocalItem('services', { ...existing, active, updatedAtMs: Date.now() });
   }
   await tryFirestoreWrite(async () => {
-    await updateDoc(doc(db, 'services', serviceId), { active, updatedAt: serverTimestamp() });
+    if (existing) {
+      await setDoc(
+        doc(db, 'services', serviceId),
+        {
+          title: existing.title,
+          categorySlug: existing.categorySlug,
+          priceInr: existing.priceInr,
+          turnaround: existing.turnaround,
+          summary: existing.summary,
+          deliverables: existing.deliverables,
+          imageUrl: existing.imageUrl,
+          featured: existing.featured,
+          active,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } else {
+      await updateDoc(doc(db, 'services', serviceId), { active, updatedAt: serverTimestamp() });
+    }
   }, `services/${serviceId}`);
   await logAdminAction(
     'Toggle Service Availability',
@@ -1313,15 +1982,36 @@ export async function toggleAdminServiceActive(serviceId: string, active: boolea
 
 export async function quickUpdateServicePrice(serviceId: string, priceInr: number): Promise<void> {
   const cleanPrice = Math.max(1, Math.min(5000000, Math.round(priceInr)));
-  const existing = readLocalCollection<RivoService>('services').find((s) => s.id === serviceId);
+  const existing =
+    readLocalCollection<RivoService>('services').find((s) => s.id === serviceId) ||
+    DEFAULT_SERVICES.find((s) => s.id === serviceId);
   if (existing) {
     upsertLocalItem('services', { ...existing, priceInr: cleanPrice, updatedAtMs: Date.now() });
   }
   await tryFirestoreWrite(async () => {
-    await updateDoc(doc(db, 'services', serviceId), {
-      priceInr: cleanPrice,
-      updatedAt: serverTimestamp(),
-    });
+    if (existing) {
+      await setDoc(
+        doc(db, 'services', serviceId),
+        {
+          title: existing.title,
+          categorySlug: existing.categorySlug,
+          priceInr: cleanPrice,
+          turnaround: existing.turnaround,
+          summary: existing.summary,
+          deliverables: existing.deliverables,
+          imageUrl: existing.imageUrl,
+          featured: existing.featured,
+          active: existing.active,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } else {
+      await updateDoc(doc(db, 'services', serviceId), {
+        priceInr: cleanPrice,
+        updatedAt: serverTimestamp(),
+      });
+    }
   }, `services/${serviceId}`);
   await logAdminAction('Update Service Price', 'services', serviceId, `₹${cleanPrice}`);
 }
@@ -1483,11 +2173,11 @@ export async function saveAdminDemoWebsite(
   };
 
   await tryFirestoreWrite(async () => {
-    if (isExisting) {
-      await updateDoc(doc(db, 'demoWebsites', id), payload);
-    } else {
-      await setDoc(doc(db, 'demoWebsites', id), { ...payload, createdAt: serverTimestamp() });
-    }
+    await setDoc(
+      doc(db, 'demoWebsites', id),
+      { ...payload, ...(isExisting ? {} : { createdAt: serverTimestamp() }) },
+      { merge: true }
+    );
   }, `demoWebsites/${id}`);
 
   await logAdminAction(
@@ -1500,12 +2190,34 @@ export async function saveAdminDemoWebsite(
 }
 
 export async function toggleAdminDemoWebsiteActive(demoId: string, active: boolean): Promise<void> {
-  const existing = readLocalCollection<DemoWebsiteItem>('demoWebsites').find((d) => d.id === demoId);
+  const existing =
+    readLocalCollection<DemoWebsiteItem>('demoWebsites').find((d) => d.id === demoId) ||
+    DEFAULT_DEMO_WEBSITES.find((d) => d.id === demoId);
   if (existing) {
     upsertLocalItem('demoWebsites', { ...existing, active, updatedAtMs: Date.now() });
   }
   await tryFirestoreWrite(async () => {
-    await updateDoc(doc(db, 'demoWebsites', demoId), { active, updatedAt: serverTimestamp() });
+    if (existing) {
+      await setDoc(
+        doc(db, 'demoWebsites', demoId),
+        {
+          title: existing.title,
+          niche: existing.niche,
+          startingPriceInr: existing.startingPriceInr,
+          deliveryDays: existing.deliveryDays,
+          imageUrl: existing.imageUrl,
+          livePreviewUrl: existing.livePreviewUrl || '',
+          summary: existing.summary,
+          highlights: existing.highlights,
+          active,
+          sortOrder: existing.sortOrder ?? 50,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } else {
+      await updateDoc(doc(db, 'demoWebsites', demoId), { active, updatedAt: serverTimestamp() });
+    }
   }, `demoWebsites/${demoId}`);
   await logAdminAction('Toggle Demo Status', 'demoWebsites', demoId, `Active: ${active}`);
 }
@@ -1515,7 +2227,9 @@ export async function quickUpdateDemoPrice(
   startingPriceInr: number
 ): Promise<void> {
   const cleanPrice = Math.max(1, Math.min(5000000, Math.round(startingPriceInr)));
-  const existing = readLocalCollection<DemoWebsiteItem>('demoWebsites').find((d) => d.id === demoId);
+  const existing =
+    readLocalCollection<DemoWebsiteItem>('demoWebsites').find((d) => d.id === demoId) ||
+    DEFAULT_DEMO_WEBSITES.find((d) => d.id === demoId);
   if (existing) {
     upsertLocalItem('demoWebsites', {
       ...existing,
@@ -1524,10 +2238,30 @@ export async function quickUpdateDemoPrice(
     });
   }
   await tryFirestoreWrite(async () => {
-    await updateDoc(doc(db, 'demoWebsites', demoId), {
-      startingPriceInr: cleanPrice,
-      updatedAt: serverTimestamp(),
-    });
+    if (existing) {
+      await setDoc(
+        doc(db, 'demoWebsites', demoId),
+        {
+          title: existing.title,
+          niche: existing.niche,
+          startingPriceInr: cleanPrice,
+          deliveryDays: existing.deliveryDays,
+          imageUrl: existing.imageUrl,
+          livePreviewUrl: existing.livePreviewUrl || '',
+          summary: existing.summary,
+          highlights: existing.highlights,
+          active: existing.active,
+          sortOrder: existing.sortOrder ?? 50,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } else {
+      await updateDoc(doc(db, 'demoWebsites', demoId), {
+        startingPriceInr: cleanPrice,
+        updatedAt: serverTimestamp(),
+      });
+    }
   }, `demoWebsites/${demoId}`);
   await logAdminAction('Update Demo Price', 'demoWebsites', demoId, `₹${cleanPrice}`);
 }
@@ -2924,6 +3658,7 @@ export interface StorefrontLiveHandlers {
   onSettings: (settings: StoreSettings) => void;
   onCategories: (categories: RivoCategoryItem[]) => void;
   onProducts: (products: RivoProduct[]) => void;
+  onPlans?: (plans: RivoPlan[]) => void;
   onServices: (services: RivoService[]) => void;
   onDemos: (demos: DemoWebsiteItem[]) => void;
   onBanners: (banners: PromoBanner[]) => void;
@@ -2933,22 +3668,30 @@ export interface StorefrontLiveHandlers {
 }
 
 export function subscribeStorefrontLive(handlers: StorefrontLiveHandlers): () => void {
+  let firestoreBootstrapped = false;
+
   const emitLocalAll = () => {
     handlers.onSettings(readLocalSettings());
     const cats = readLocalCollection<RivoCategoryItem>('categories')
       .filter((c) => c.active)
       .sort((a, b) => a.sortOrder - b.sortOrder);
-    if (cats.length > 0) handlers.onCategories(cats);
+    if (cats.length > 0 || firestoreBootstrapped) handlers.onCategories(cats);
     const prods = readLocalCollection<RivoProduct>('products').filter((p) => p.active);
-    if (prods.length > 0) handlers.onProducts(prods);
+    if (prods.length > 0 || firestoreBootstrapped) handlers.onProducts(prods);
+    if (handlers.onPlans) {
+      const pls = readLocalCollection<RivoPlan>('plans')
+        .filter((p) => p.active)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      if (pls.length > 0 || firestoreBootstrapped) handlers.onPlans(pls);
+    }
     const srvs = readLocalCollection<RivoService>('services').filter((s) => s.active);
-    if (srvs.length > 0) handlers.onServices(srvs);
+    if (srvs.length > 0 || firestoreBootstrapped) handlers.onServices(srvs);
     const dms = readLocalCollection<DemoWebsiteItem>('demoWebsites')
       .filter((d) => d.active)
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    if (dms.length > 0) handlers.onDemos(dms);
+    if (dms.length > 0 || firestoreBootstrapped) handlers.onDemos(dms);
     const bns = readLocalCollection<PromoBanner>('banners').filter((b) => b.active);
-    if (bns.length > 0) handlers.onBanners(bns);
+    if (bns.length > 0 || firestoreBootstrapped) handlers.onBanners(bns);
     const revs = readLocalCollection<ReviewItem>('reviews').filter((r) => r.approved);
     if (revs.length > 0) handlers.onReviews(revs);
     handlers.onCoupons(readLocalCollection<CouponItem>('coupons').filter((c) => c.active));
@@ -2975,6 +3718,19 @@ export function subscribeStorefrontLive(handlers: StorefrontLiveHandlers): () =>
     }
     emitLocalAll();
   };
+
+  // 0. Watch Catalog Bootstrap Sentinel
+  unsubs.push(
+    onSnapshot(
+      doc(db, 'settings', 'catalogMeta'),
+      (snap) => {
+        firestoreBootstrapped = Boolean(snap.exists() && snap.data()?.initialized === true);
+      },
+      () => {
+        // ignore if meta doc doesn't exist yet
+      }
+    )
+  );
 
   // 1. Live Store Settings
   unsubs.push(
@@ -3023,11 +3779,11 @@ export function subscribeStorefrontLive(handlers: StorefrontLiveHandlers): () =>
   // 2. Live Active Products
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'products'), where('active', '==', true), limit(150)),
+      query(collection(db, 'products'), where('active', '==', true), limit(200)),
       (snap) => {
         reportFirebaseStatus('online');
         const mapped = snap.docs.map((d) => mapProductDoc(d.id, d.data()));
-        if (mapped.length > 0) {
+        if (mapped.length > 0 || firestoreBootstrapped) {
           handlers.onProducts(mapped);
         } else {
           const local = readLocalCollection<RivoProduct>('products').filter((p) => p.active);
@@ -3041,12 +3797,12 @@ export function subscribeStorefrontLive(handlers: StorefrontLiveHandlers): () =>
   // 3. Live Active Categories
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'categories'), where('active', '==', true), limit(80)),
+      query(collection(db, 'categories'), where('active', '==', true), limit(120)),
       (snap) => {
         const mapped = snap.docs
           .map((d) => mapCategoryDoc(d.id, d.data()))
           .sort((a, b) => a.sortOrder - b.sortOrder);
-        if (mapped.length > 0) {
+        if (mapped.length > 0 || firestoreBootstrapped) {
           handlers.onCategories(mapped);
         } else {
           const local = readLocalCollection<RivoCategoryItem>('categories')
@@ -3059,13 +3815,37 @@ export function subscribeStorefrontLive(handlers: StorefrontLiveHandlers): () =>
     )
   );
 
+  // 3b. Live Active Plans (Per-Category Independent Pricing Plans)
+  if (handlers.onPlans) {
+    const onPlans = handlers.onPlans;
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'plans'), where('active', '==', true), limit(250)),
+        (snap) => {
+          const mapped = snap.docs
+            .map((d) => mapPlanDoc(d.id, d.data()))
+            .sort((a, b) => a.sortOrder - b.sortOrder);
+          if (mapped.length > 0 || firestoreBootstrapped) {
+            onPlans(mapped);
+          } else {
+            const local = readLocalCollection<RivoPlan>('plans')
+              .filter((p) => p.active)
+              .sort((a, b) => a.sortOrder - b.sortOrder);
+            onPlans(local);
+          }
+        },
+        handleErr
+      )
+    );
+  }
+
   // 4. Live Active Services
   unsubs.push(
     onSnapshot(
       query(collection(db, 'services'), where('active', '==', true), limit(60)),
       (snap) => {
         const mapped = snap.docs.map((d) => mapServiceDoc(d.id, d.data()));
-        if (mapped.length > 0) handlers.onServices(mapped);
+        if (mapped.length > 0 || firestoreBootstrapped) handlers.onServices(mapped);
       },
       handleErr
     )
@@ -3079,7 +3859,7 @@ export function subscribeStorefrontLive(handlers: StorefrontLiveHandlers): () =>
         const mapped = snap.docs
           .map((d) => mapDemoDoc(d.id, d.data()))
           .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-        if (mapped.length > 0) handlers.onDemos(mapped);
+        if (mapped.length > 0 || firestoreBootstrapped) handlers.onDemos(mapped);
       },
       handleErr
     )
@@ -3091,7 +3871,7 @@ export function subscribeStorefrontLive(handlers: StorefrontLiveHandlers): () =>
       query(collection(db, 'banners'), where('active', '==', true), limit(20)),
       (snap) => {
         const mapped = snap.docs.map((d) => mapBannerDoc(d.id, d.data()));
-        if (mapped.length > 0) handlers.onBanners(mapped);
+        if (mapped.length > 0 || firestoreBootstrapped) handlers.onBanners(mapped);
       },
       handleErr
     )

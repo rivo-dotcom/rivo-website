@@ -3,6 +3,7 @@ import {
   DEFAULT_CATALOG,
   DEFAULT_CATEGORIES,
   DEFAULT_DEMO_WEBSITES,
+  DEFAULT_PLANS,
   DEFAULT_REVIEWS,
   DEFAULT_SERVICES,
 } from '../data/defaultCatalog';
@@ -12,12 +13,14 @@ import {
   CustomerInquiry,
   DEFAULT_STORE_SETTINGS,
   DemoWebsiteItem,
+  MediaAsset,
   PaymentMethod,
   PaymentTransaction,
   PromoBanner,
   ReviewItem,
   RivoCategoryItem,
   RivoOrder,
+  RivoPlan,
   RivoProduct,
   RivoService,
   StoreSettings,
@@ -153,6 +156,8 @@ export const DEFAULT_PAYMENT_METHODS: PaymentMethod[] = [
 export type LocalCollectionName =
   | 'categories'
   | 'products'
+  | 'plans'
+  | 'mediaAssets'
   | 'services'
   | 'demoWebsites'
   | 'orders'
@@ -173,6 +178,10 @@ function getDefaultCollection<T>(name: LocalCollectionName): T[] {
       return DEFAULT_CATEGORIES as unknown as T[];
     case 'products':
       return DEFAULT_CATALOG as unknown as T[];
+    case 'plans':
+      return DEFAULT_PLANS as unknown as T[];
+    case 'mediaAssets':
+      return [] as unknown as T[];
     case 'services':
       return DEFAULT_SERVICES as unknown as T[];
     case 'demoWebsites':
@@ -278,6 +287,8 @@ export function subscribeLocalCollection<T>(
 export type LocalFallbackTypes = {
   categories: RivoCategoryItem;
   products: RivoProduct;
+  plans: RivoPlan;
+  mediaAssets: MediaAsset;
   services: RivoService;
   demoWebsites: DemoWebsiteItem;
   orders: RivoOrder;

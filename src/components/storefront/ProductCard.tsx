@@ -1,11 +1,14 @@
 import React from 'react';
-import { Heart, ShoppingCart, Star } from 'lucide-react';
+import { Edit3, Heart, IndianRupee, ShoppingCart, Star } from 'lucide-react';
 import { formatInr, RivoProduct } from '../../types/rivo';
 import { ProductVisual } from '../ProductVisual';
+import { AdminQuickAction } from './AdminQuickManage';
 
 interface ProductCardProps {
   product: RivoProduct;
   isWishlisted: boolean;
+  isAdmin?: boolean;
+  onAdminAction?: (action: AdminQuickAction) => void;
   onToggleWishlist: (productId: string) => void;
   onSelect: (product: RivoProduct) => void;
   onQuickAdd: (product: RivoProduct) => void;
@@ -14,6 +17,8 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   isWishlisted,
+  isAdmin = false,
+  onAdminAction,
   onToggleWishlist,
   onSelect,
   onQuickAdd,
@@ -25,9 +30,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const isUnavailable = product.stockCount === 0;
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-[#0E172A] transition-all duration-200 hover:border-sky-500/50 hover:bg-[#111C33]">
+    <article className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400 hover:shadow-md">
       {/* 4:3 Media Area */}
-      <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#091120]">
+      <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100">
         <button
           type="button"
           onClick={() => onSelect(product)}
@@ -51,19 +56,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           aria-label={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
           className={`absolute right-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-lg border backdrop-blur-md transition-colors ${
             isWishlisted
-              ? 'border-rose-400/60 bg-rose-500/20 text-rose-400'
-              : 'border-slate-700/80 bg-slate-950/70 text-slate-300 hover:border-slate-500 hover:text-white'
+              ? 'border-rose-500 bg-rose-500 text-white'
+              : 'border-slate-200/90 bg-white/90 text-slate-600 hover:border-rose-400 hover:text-rose-500'
           }`}
         >
-          <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-rose-400' : ''}`} />
+          <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
         </button>
 
         {isUnavailable ? (
-          <span className="absolute left-2.5 top-2.5 rounded-md bg-rose-600/95 px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">
+          <span className="absolute left-2.5 top-2.5 rounded-md bg-rose-600 px-2 py-0.5 text-[10px] font-bold tracking-wider text-white uppercase">
             Unavailable
           </span>
         ) : hasDiscount && discountPct >= 5 ? (
-          <span className="absolute left-2.5 top-2.5 rounded-md bg-sky-500 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-950 tabular-nums">
+          <span className="absolute left-2.5 top-2.5 rounded-md bg-sky-600 px-2 py-0.5 font-mono text-[11px] font-bold text-white tabular-nums">
             -{discountPct}%
           </span>
         ) : null}
@@ -71,38 +76,38 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
       {/* Card Body */}
       <div className="flex flex-1 flex-col p-4">
-        <p className="text-[11px] font-semibold tracking-wider text-sky-400 uppercase">
+        <p className="text-[11px] font-semibold tracking-wider text-sky-700 uppercase">
           {product.category}
         </p>
 
         <button
           type="button"
           onClick={() => onSelect(product)}
-          className="mt-1 line-clamp-2 text-left font-display text-[15px] font-bold leading-snug text-white transition-colors group-hover:text-sky-300"
+          className="mt-1 line-clamp-2 text-left font-display text-[15px] font-bold leading-snug text-slate-950 transition-colors group-hover:text-sky-700"
         >
           {product.title}
         </button>
 
         {/* Rating & Delivery Row */}
-        <div className="mt-2 flex items-center gap-2 text-xs text-slate-400">
-          <span className="inline-flex items-center gap-1 font-semibold text-amber-400 tabular-nums">
-            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+        <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1 font-semibold text-amber-500 tabular-nums">
+            <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
             {product.rating.toFixed(1)}
           </span>
-          <span className="tabular-nums text-slate-500">({product.reviewCount})</span>
-          <span className="text-slate-700">·</span>
-          <span className="truncate text-slate-400">{product.deliveryEstimate}</span>
+          <span className="tabular-nums text-slate-400">({product.reviewCount})</span>
+          <span className="text-slate-300">·</span>
+          <span className="truncate text-slate-500">{product.deliveryEstimate}</span>
         </div>
 
         {/* Price + Quick Add Row */}
         <div className="mt-auto flex items-end justify-between gap-2 pt-4">
           <div className="min-w-0">
             {hasDiscount && (
-              <p className="font-mono text-xs text-slate-500 line-through tabular-nums">
+              <p className="font-mono text-xs text-slate-400 line-through tabular-nums">
                 {formatInr(product.regularPriceInr)}
               </p>
             )}
-            <p className="font-display text-lg font-extrabold text-white tabular-nums">
+            <p className="font-display text-lg font-extrabold text-slate-950 tabular-nums">
               {formatInr(product.priceInr)}
             </p>
           </div>
@@ -114,13 +119,33 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             aria-label={isUnavailable ? `${product.title} unavailable` : `Add ${product.title} to cart`}
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${
               isUnavailable
-                ? 'cursor-not-allowed bg-slate-800 text-slate-500'
-                : 'bg-sky-500 text-slate-950 hover:bg-sky-400'
+                ? 'cursor-not-allowed bg-slate-200 text-slate-400'
+                : 'bg-slate-950 text-white hover:bg-sky-600'
             }`}
           >
             <ShoppingCart className="h-4.5 w-4.5" />
           </button>
         </div>
+
+        {/* Admin-only Quick Manage Strip */}
+        {isAdmin && onAdminAction && (
+          <div className="mt-3 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => onAdminAction({ kind: 'edit-product', product })}
+              className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-50 py-1 font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-700"
+            >
+              <Edit3 className="h-3 w-3" /> Quick Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => onAdminAction({ kind: 'quick-price-product', product })}
+              className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-sky-200 bg-sky-50 py-1 font-semibold text-sky-800 hover:bg-sky-100"
+            >
+              <IndianRupee className="h-3 w-3" /> Price
+            </button>
+          </div>
+        )}
       </div>
     </article>
   );

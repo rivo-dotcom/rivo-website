@@ -168,15 +168,15 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-6 border-b border-slate-800 pb-8 lg:flex-row lg:items-end">
+      <div className="flex flex-col justify-between gap-6 border-b border-slate-200 pb-8 lg:flex-row lg:items-end">
         <div>
-          <p className="text-xs font-bold tracking-[0.2em] text-sky-400 uppercase">
+          <p className="text-xs font-bold tracking-[0.2em] text-sky-600 uppercase">
             RIVO Help Desk
           </p>
-          <h1 className="mt-2 font-display text-3xl font-extrabold text-white sm:text-4xl">
+          <h1 className="mt-2 font-display text-3xl font-extrabold text-slate-950 sm:text-4xl">
             Customer Support Center
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-400">
+          <p className="mt-2 max-w-2xl text-sm text-slate-600">
             Chat directly on WhatsApp, submit a tracked support ticket, or check live replies on an existing RIVO ticket.
           </p>
         </div>
@@ -186,16 +186,16 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
             href={waHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-xs font-bold text-slate-950 hover:bg-emerald-400 whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-xs font-bold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap"
           >
             <MessageCircle className="h-4 w-4" />
             WhatsApp Support ({settings.whatsappNumber})
           </a>
           <a
             href={`mailto:${settings.supportEmail}`}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#0E172A] px-5 py-3 text-xs font-bold text-white hover:border-sky-400 whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-xs font-bold text-slate-800 transition-colors hover:border-sky-600 hover:text-sky-700 whitespace-nowrap"
           >
-            <Mail className="h-4 w-4 text-sky-400" />
+            <Mail className="h-4 w-4 text-sky-600" />
             Email Support
           </a>
         </div>
@@ -213,13 +213,13 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
               onClick={() => setCategory(card.title)}
               className={`rounded-xl border p-5 text-left transition-colors ${
                 active
-                  ? 'border-sky-400 bg-sky-500/10'
-                  : 'border-slate-800 bg-[#0E172A] hover:border-slate-600'
+                  ? 'border-sky-600 bg-sky-50'
+                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
               }`}
             >
-              <Icon className="h-5 w-5 text-sky-400" />
-              <h2 className="mt-3 font-display text-sm font-bold text-white">{card.title}</h2>
-              <p className="mt-1 text-xs leading-relaxed text-slate-400">{card.desc}</p>
+              <Icon className="h-5 w-5 text-sky-600" />
+              <h2 className="mt-3 font-display text-sm font-bold text-slate-950">{card.title}</h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">{card.desc}</p>
             </button>
           );
         })}
@@ -228,16 +228,16 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
       {/* Two-Column Workspace: Submit Ticket + Live Tracker */}
       <div className="mt-10 grid gap-8 lg:grid-cols-12">
         {/* Left: Submit Support Ticket */}
-        <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-6 lg:col-span-6">
-          <h2 className="font-display text-xl font-bold text-white">Submit a Support Ticket</h2>
-          <p className="mt-1 text-xs text-slate-400">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 lg:col-span-6">
+          <h2 className="font-display text-xl font-bold text-slate-950">Submit a Support Ticket</h2>
+          <p className="mt-1 text-xs text-slate-600">
             Receive an instant ticket ID (RIVO-TKT-XXXXXX) with real-time replies from RIVO Admin.
           </p>
 
           {createdTicket && (
-            <div className="mt-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-xs text-emerald-200">
-              <p className="flex items-center gap-2 font-bold text-emerald-300">
-                <CheckCircle2 className="h-4 w-4" />
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-800">
+              <p className="flex items-center gap-2 font-bold text-emerald-900">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 Ticket Created: <span className="font-mono">{createdTicket.ticketNumber}</span>
               </p>
               <p className="mt-1">
@@ -247,7 +247,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
           )}
 
           {formError && (
-            <div className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               {formError}
             </div>
           )}
@@ -259,7 +259,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your Full Name *"
-                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
               <input
                 required
@@ -267,7 +267,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Your Email *"
-                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
             </div>
 
@@ -275,7 +275,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-sky-600 focus:outline-none"
               >
                 <option>Order Help</option>
                 <option>Payment Help</option>
@@ -286,7 +286,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                 value={orderCode}
                 onChange={(e) => setOrderCode(e.target.value)}
                 placeholder="Order Code (e.g. RIVO-AB12CD)"
-                className="h-10 rounded-lg border border-slate-700 bg-[#070D19] px-3 font-mono text-xs uppercase text-white"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs uppercase text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
             </div>
 
@@ -295,7 +295,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Ticket Subject *"
-              className="h-10 w-full rounded-lg border border-slate-700 bg-[#070D19] px-3 text-sm text-white"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
             />
 
             <textarea
@@ -304,13 +304,13 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Describe your question, UTR reference, or issue in detail *"
-              className="w-full rounded-lg border border-slate-700 bg-[#070D19] p-3 text-sm text-white"
+              className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
             />
 
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-sky-500 text-xs font-bold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
+              className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-slate-950 text-xs font-bold text-white transition-colors hover:bg-sky-600 disabled:opacity-60"
             >
               <Send className="h-4 w-4" />
               {submitting ? 'Creating Ticket...' : 'Submit Support Ticket'}
@@ -319,9 +319,9 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
         </div>
 
         {/* Right: Ticket Status Tracker & Live Thread */}
-        <div className="rounded-2xl border border-slate-800 bg-[#0E172A] p-6 lg:col-span-6">
-          <h2 className="font-display text-xl font-bold text-white">Track Ticket Status</h2>
-          <p className="mt-1 text-xs text-slate-400">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 lg:col-span-6">
+          <h2 className="font-display text-xl font-bold text-slate-950">Track Ticket Status</h2>
+          <p className="mt-1 text-xs text-slate-600">
             Enter your Ticket ID (e.g. RIVO-TKT-XXXXXX) to view status and chat with RIVO Support.
           </p>
 
@@ -338,35 +338,35 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                 value={lookupCode}
                 onChange={(e) => setLookupCode(e.target.value)}
                 placeholder="RIVO-TKT-XXXXXX"
-                className="h-10 w-full rounded-lg border border-slate-700 bg-[#070D19] pl-9 pr-3 font-mono text-xs uppercase text-white"
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 font-mono text-xs uppercase text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              className="h-10 rounded-lg bg-sky-500 px-5 text-xs font-bold text-slate-950 hover:bg-sky-400"
+              className="h-10 rounded-lg bg-slate-950 px-5 text-xs font-bold text-white transition-colors hover:bg-sky-600"
             >
               Track
             </button>
           </form>
 
           {lookupError && (
-            <p className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               {lookupError}
             </p>
           )}
 
           {trackedTicket ? (
-            <div className="mt-5 flex flex-col rounded-xl border border-slate-800 bg-[#070D19] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+            <div className="mt-5 flex flex-col rounded-xl border border-slate-200 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                 <div>
-                  <p className="font-mono text-xs font-bold text-sky-400">
+                  <p className="font-mono text-xs font-bold text-sky-700">
                     {trackedTicket.ticketNumber}
                   </p>
-                  <h3 className="font-display text-sm font-bold text-white">
+                  <h3 className="font-display text-sm font-bold text-slate-950">
                     {trackedTicket.subject}
                   </h3>
                 </div>
-                <span className="rounded-md bg-sky-500/15 px-2.5 py-1 text-xs font-bold text-sky-300">
+                <span className="rounded-md bg-sky-50 border border-sky-200 px-2.5 py-1 text-xs font-bold text-sky-700">
                   {trackedTicket.status}
                 </span>
               </div>
@@ -378,12 +378,12 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
                     key={m.id}
                     className={`rounded-xl p-3 text-xs ${
                       m.senderRole === 'admin'
-                        ? 'ml-6 border border-sky-500/30 bg-sky-500/10 text-sky-100'
-                        : 'mr-6 border border-slate-800 bg-[#0E172A] text-slate-200'
+                        ? 'ml-6 border border-sky-200 bg-sky-50 text-sky-950'
+                        : 'mr-6 border border-slate-200 bg-slate-50 text-slate-800'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[10px] text-slate-400">
-                      <span className="font-bold text-slate-200">
+                    <div className="flex items-center justify-between text-[10px] text-slate-500">
+                      <span className="font-bold text-slate-900">
                         {m.senderRole === 'admin' ? 'RIVO Support Team' : m.senderName}
                       </span>
                       <span>
@@ -399,17 +399,17 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
               </div>
 
               {trackedTicket.status !== 'Closed' && (
-                <form onSubmit={handleCustomerReply} className="flex gap-2 border-t border-slate-800 pt-3">
+                <form onSubmit={handleCustomerReply} className="flex gap-2 border-t border-slate-200 pt-3">
                   <input
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder="Write a follow-up message..."
-                    className="h-9 flex-1 rounded-lg border border-slate-700 bg-[#0E172A] px-3 text-xs text-white"
+                    className="h-9 flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={sendingReply}
-                    className="h-9 rounded-lg bg-sky-500 px-4 text-xs font-bold text-slate-950 hover:bg-sky-400"
+                    className="h-9 rounded-lg bg-slate-950 px-4 text-xs font-bold text-white transition-colors hover:bg-sky-600"
                   >
                     Reply
                   </button>
@@ -417,7 +417,7 @@ export const SupportCenterPage: React.FC<SupportCenterPageProps> = ({
               )}
             </div>
           ) : (
-            <div className="mt-6 rounded-xl border border-dashed border-slate-800 p-8 text-center text-xs text-slate-500">
+            <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
               Submitted or searched tickets appear here with real-time admin responses.
             </div>
           )}
